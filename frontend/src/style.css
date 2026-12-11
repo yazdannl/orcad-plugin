@@ -148,7 +148,12 @@ html:root .sidebar-resizer:focus-visible { outline: 2px solid var(--focus); outl
   border-radius: var(--radius-sm); border: 1px solid var(--line-strong); background: var(--raised);
   font-weight: 600; font-size: .92rem; white-space: nowrap; transition: border-color .15s, background .15s, box-shadow .15s, transform .08s;
 }
-html:root .btn { border: 1px solid var(--line-strong); background: var(--raised); color: var(--text); }
+/* html:root, so these beat the global button reset above (which zeroes padding,
+   radius and font) as well as OrcaSlicer's own button styles. */
+html:root .btn {
+  height: 34px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  background: var(--raised); color: var(--text); font-weight: 600; font-size: .92rem;
+}
 html:root .btn:hover:not(:disabled) { border-color: var(--accent); background: var(--raised-2); }
 html:root .btn:active:not(:disabled) { transform: translateY(1px); }
 html:root .btn-primary {
@@ -161,7 +166,7 @@ html:root .btn-ghost { border-color: transparent; background: transparent; color
 html:root .btn-ghost:hover:not(:disabled) { border-color: transparent; background: var(--hover); color: var(--text); }
 html:root .btn-danger { border-color: transparent; background: var(--danger); color: #fff; }
 html:root .btn-danger:hover:not(:disabled) { border-color: transparent; background: var(--danger); filter: brightness(1.1); }
-.btn-sm { height: 28px; padding: 0 10px; font-size: .85rem; }
+html:root .btn-sm { height: 30px; padding: 0 12px; font-size: .85rem; }
 
 html:root .icon-btn {
   display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--muted);
@@ -198,11 +203,11 @@ html:root .select-wrap select option { background: var(--raised); color: var(--t
 .select-compact { width: 82px; }
 html:root .select-compact select { height: 34px; font-weight: 600; }
 
-.pill {
-  display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 999px;
+html:root .pill {
+  display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 14px 0 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--field); color: var(--muted); cursor: default;
   font-size: .85rem; font-weight: 600; white-space: nowrap; max-width: 260px;
 }
-html:root .pill { border: 1px solid var(--line); background: var(--field); color: var(--muted); cursor: default; }
 html:root .pill-bad { cursor: pointer; color: var(--danger); border-color: rgba(244, 63, 94, .35); }
 .pill-text { overflow: hidden; text-overflow: ellipsis; }
 .pill-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
