@@ -50,7 +50,10 @@ The Code tab shows the OpenSCAD editor, its render controls and the same live pr
   wireframe, edge and build-plate toggles. It falls back to a software renderer
   when the webview has no WebGL. The camera button saves a PNG to the exports
   folder, the ruler measures between two points on the model, and each model
-  remembers its viewing angle.
+  remembers its viewing angle and zoom. The viewport defaults to perspective projection, preserving the original behaviour. The Perspective/Orthographic button explicitly switches projection, independently of SpaceMouse support.
+- **SpaceMouse (optional):** simultaneous six-axis navigation with adjustable
+  sensitivity and individual axis inversion. Disabled by default; see
+  [optional SpaceMouse setup](#optional-spacemouse-setup-windows).
 - **Output:** export **STL** or **3MF**, or **Send to plate**, which hands the
   STL to the running OrcaSlicer. The side panel shows dimensions, volume,
   triangle count, render time, recent exports and the OpenSCAD console.
@@ -96,8 +99,10 @@ render time.
 ## How it works
 
 Every model is rendered by **OpenSCAD** with its fast Manifold kernel, so a
-typical Gridfinity bin takes well under a second. The plugin has **no Python
-dependencies** (`dependencies = []`). OpenSCAD is provisioned on first use if
+typical Gridfinity bin takes well under a second. The plugin has **no required Python
+dependencies** (`dependencies = []`). SpaceMouse navigation uses the optional
+[`hidapi`](https://github.com/trezor/cython-hidapi) package (imported as `hid`)
+only when enabled. OpenSCAD is provisioned on first use if
 needed; the AI runtime is optional and downloads only when you choose **Install
 pi** in the Code view.
 
@@ -244,6 +249,54 @@ instead of a tab.
   folder that disagrees with the plugin file is ignored in favour of the
   embedded copy, so replacing `orcad.py` alone always works.
 
+### Optional SpaceMouse setup (Windows)
+
+SpaceMouse support is disabled by default and requires no setup for users of a
+regular mouse. The current implementation has been hardware-tested with a wired
+3Dconnexion SpaceMouse Compact (USB VID `0x256f`, PID `0xc635`). Other device
+models, macOS and Linux have not been validated.
+
+To install the optional Python package, close OrcaSlicer and open Windows Command
+Prompt (`cmd.exe`). Change to your OrcaSlicer installation directory (replace the
+example path with your actual installation directory):
+
+```cmd
+cd /d "C:\Program Files\OrcaSlicer"
+```
+
+For an OrcaSlicer build that includes `uv` and embedded Python 3.12, run:
+
+```cmd
+"resources\tools\uv\uv.exe" pip install --python "python\python.exe" --target "%APPDATA%\OrcaSlicer\python\packages\cp312" "hidapi==0.15.0"
+```
+
+This command installs the package into OrcaSlicer's shared per-user Python
+package directory. It requires network access to the package index, but no
+separate Python or pip installation and no administrator privileges for the
+standard per-user data directory. The path assumes the default Windows data
+directory and Python 3.12; it is not intended for other Python versions or
+custom data directories without adaptation. Do not copy native modules from
+other plugins or modify the embedded Python installation. OrcaCAD does not
+bundle a HID binary or install the package automatically.
+
+Restart OrcaSlicer, open OrcaCAD, click **SpaceMouse: OFF** to enable navigation,
+and keep the pointer inside the viewport. The gear button opens the sensitivity
+and per-axis inversion settings. All six axes can be used simultaneously; no
+dominant-axis filtering is applied. Click the SpaceMouse button again to disable
+navigation. If the optional module is missing, the button displays
+**SpaceMouse: OFF (hidapi missing)** and regular mouse navigation remains
+available.
+
+Both perspective and orthographic projection can be selected with or without
+SpaceMouse. Perspective is the default. Disabling SpaceMouse, including after
+an HID or bridge error, restores perspective projection automatically.
+The projection selector remains available without hidapi.
+
+The installation procedure and navigation were tested on Windows x86-64 with
+OrcaSlicer 2.5.3, embedded Python 3.12.13, uv 0.13.7, hidapi 0.15.0, SpaceMouse
+Compact firmware 4.37, 3DxWare 10.9.8.715 and 3DxWinCore 17.9.8.21878.
+Operation without the official 3Dconnexion driver has not been tested.
+
 ### Permissions
 
 OrcaCAD declares what it needs from OrcaSlicer while it loads (creating a
@@ -284,6 +337,9 @@ Orca Cloud is already a long path. The AI cache location is listed above.
   OrcaSlicer was launched from the desktop.
 - **AI setup fails:** Install pi needs network access to `nodejs.org` and the
   npm registry. Retry from the AI setup card; Node and Pi versions are pinned.
+- **SpaceMouse: OFF (hidapi missing):** follow the optional SpaceMouse setup
+  above if you want to use the device. Otherwise, leave it disabled and continue
+  using the regular mouse.
 - **A render fails:** the message appears over the viewport; the Library
   highlights the fields involved and the Code tab marks the line. Full
   OpenSCAD output is in the Console card.
@@ -308,7 +364,7 @@ python3 native/build.py              # rebuild the C fast path for every platfor
 python3 packaging/bundle.py          # build the page and embed frontend, openscad/, and ai/
 python3 packaging/bundle.py --check  # CI: fail if frontend/dist or orcad.py is stale
 python3 -m pytest                    # backend, bootstrap, plugin, native and bundle tests
-(cd frontend && npm test)            # bridge, catalog, mesh and storage tests
+(cd frontend && npm test)            # bridge, catalog, mesh, storage and SpaceMouse tests
 ```
 
 `dev/serve.py` simulates the host: it provides `window.orca`, OrcaSlicer's
@@ -333,7 +389,8 @@ Layout:
   `openscad/README.md`.
 - `frontend/`: React + Three.js page, built by Vite into one self-contained
   `dist/index.html` (the shell OrcaSlicer loads) plus `dist/viewport.js` (the
-  Three.js chunk the page fetches when it needs to draw). It uses plain CSS on
+  Three.js chunk the page fetches when it needs to draw). Optional SpaceMouse
+  navigation is implemented in `frontend/src/spacemouse.js`. It uses plain CSS on
   purpose, because OrcaSlicer injects unlayered element styles that would
   override `@layer`-based frameworks. Model previews live in
   `frontend/src/thumbs/` and are served by the plugin on demand.
@@ -359,4 +416,5 @@ vendored OpenSCAD libraries under `openscad/vendor/` keep their own licenses
 (MIT, Apache-2.0 and CC0) and are unmodified; each one is attributed in
 `NOTICE` and `THIRD_PARTY_NOTICES`. React, Three.js and the build
 tools are listed in `THIRD_PARTY_NOTICES`. Downloaded OpenSCAD, Node.js, and Pi binaries/packages
-remain under their respective upstream licenses.
+remain under their respective upstream licenses. The optional `hidapi` package
+is installed separately and remains under its upstream license terms.

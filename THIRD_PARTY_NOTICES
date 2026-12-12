@@ -1109,3 +1109,26 @@ The Pi npm package's license file and dependency notices are retained in the
 installed package tree. Source and package metadata:
 <https://github.com/earendil-works/pi> and
 <https://registry.npmjs.org/@earendil-works/pi-coding-agent/0.87.1>.
+
+Optional SpaceMouse runtime
+---------------------------
+Package:   hidapi (cython-hidapi), tested with version 0.15.0.
+Upstream:  https://github.com/trezor/cython-hidapi
+Release:   https://pypi.org/project/hidapi/0.15.0/
+License:   See the upstream LICENSE.txt and the notices supplied with the
+           installed package. Upstream offers alternative licensing terms.
+           https://github.com/trezor/cython-hidapi/blob/master/LICENSE.txt
+HIDAPI:    https://github.com/libusb/hidapi
+
+The package is installed separately by users who enable SpaceMouse support;
+it is not a mandatory dependency and no HID binary is distributed by this
+repository. The package and its underlying HIDAPI library retain their
+upstream licenses. The 3Dconnexion driver, if installed, is external to
+OrcaCAD and is not distributed by this repository.
+
+Host navigation reference
+-------------------------
+OrcaSlicer's native 3D mouse navigation in Mouse3DController.cpp and
+Camera.cpp (version 2.5.3) was used as a technical reference for the camera
+axis mapping. See https://github.com/OrcaSlicer/OrcaSlicer and its upstream
+license and attribution notices.
