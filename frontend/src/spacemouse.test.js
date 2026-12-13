@@ -79,6 +79,7 @@ test('device error disables polling', t => {
   assert.deepEqual(s.messages, ['spacemouse_poll', 'spacemouse_stop'])
   assert.equal(button.textContent, "SpaceMouse: OFF (error)")
   assert.match(button.title, /disconnected/)
+  assert.equal(button.getAttribute('aria-checked'), 'false')
 })
 
 test('disposal removes listeners, controls and polling', t => {
@@ -146,13 +147,18 @@ test('missing optional hidapi leaves SpaceMouse off until explicit retry', t => 
 test('activation changes are opt-in and focus loss does not disable', t => {
   const s = setup(t)
   assert.deepEqual(s.enabledChanges, [])
+  assert.equal(s.smButton().getAttribute('role'), 'switch')
+  assert.equal(s.smButton().getAttribute('aria-checked'), 'false')
   s.smButton().onclick()
   assert.deepEqual(s.enabledChanges, [true])
+  assert.equal(s.smButton().getAttribute('aria-checked'), 'true')
   s.el.events.get('pointerleave')()
   s.win.events.get('blur')()
   assert.deepEqual(s.enabledChanges, [true])
+  assert.equal(s.smButton().getAttribute('aria-checked'), 'true')
   s.smButton().onclick()
   assert.deepEqual(s.enabledChanges, [true, false])
+  assert.equal(s.smButton().getAttribute('aria-checked'), 'false')
 })
 
 test('projection defaults to perspective and toggles from the gear panel', t => {
@@ -182,6 +188,22 @@ test('gear button opens and closes the settings panel', t => {
   s.gear.onclick()
   assert.equal(s.panel.style.display, 'none')
   assert.equal(s.gear.getAttribute('aria-expanded'), 'false')
+})
+
+test('Escape and outside pointerdown close the panel and sync aria-expanded', t => {
+  const s = setup(t)
+  s.gear.onclick()
+  assert.equal(s.panel.style.display, 'block')
+  s.doc.events.get('keydown')({ key: 'Escape' })
+  assert.equal(s.panel.style.display, 'none')
+  assert.equal(s.gear.getAttribute('aria-expanded'), 'false')
+  s.gear.onclick()
+  assert.equal(s.gear.getAttribute('aria-expanded'), 'true')
+  s.doc.events.get('pointerdown')({ target: {} })
+  assert.equal(s.panel.style.display, 'none')
+  assert.equal(s.gear.getAttribute('aria-expanded'), 'false')
+  s.doc.events.get('keydown')({ key: 'Escape' })
+  assert.equal(s.panel.style.display, 'none')
 })
 
 test('enabling SpaceMouse does not change projection; disabling restores perspective', t => {
@@ -219,4 +241,5 @@ test('bridge failure restores perspective', t => {
   assert.deepEqual(s.enabledChanges, [true, false])
   assert.deepEqual(s.projectionChanges, [true, false])
   assert.equal(s.smButton().textContent, 'SpaceMouse: OFF (bridge error)')
+  assert.equal(s.smButton().getAttribute('aria-checked'), 'false')
 })
