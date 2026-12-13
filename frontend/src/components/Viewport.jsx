@@ -498,6 +498,7 @@ export const Viewport = forwardRef(function Viewport({ mesh, fitKey, camera, mea
     else if (event.key === '-') api.current?.zoomStep(0.8)
     else if (event.key === '0') api.current?.fit()
     else return
+    setHintDismissed(true)
     event.preventDefault()
   }
 

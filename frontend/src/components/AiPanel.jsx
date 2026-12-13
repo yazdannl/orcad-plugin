@@ -9,7 +9,7 @@ const THINKING_LEVELS = ['off', 'low', 'medium', 'high']
 function useDialogFocus(ref, onEscape) {
   const escapeRef = useRef(onEscape)
   escapeRef.current = onEscape
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current
     if (!el) return undefined
     const previouslyFocused = document.activeElement
@@ -86,7 +86,7 @@ function AuthPromptDialog({ prompt, notices, onSubmit, onCancel }) {
             {(prompt.options || []).map((option) => <option key={option.id} value={option.id}>{option.label}{option.description ? ` — ${option.description}` : ''}</option>)}
           </select></label>
           : <label className="ai-field"><span>{prompt.type === 'manual_code' ? 'Authorization code or redirect URL' : 'Response'}</span>
-            <input autoFocus type={secret ? 'password' : 'text'} value={value} autoComplete="off" spellCheck="false"
+            <input type={secret ? 'password' : 'text'} value={value} autoComplete="off" spellCheck="false"
               placeholder={prompt.placeholder || ''} onChange={(event) => setValue(event.target.value)} />
           </label>}
         <div className="ai-modal-actions">
@@ -300,11 +300,14 @@ function Settings({ status, configChoice, onConfigChoice, sendMessage, state, di
   useEffect(() => {
     if (!settingsOpen) return undefined
     const onPointerDown = (event) => {
+      if (event.target.closest?.('.ai-modal-scrim')) return
       const details = settingsAnchor.current?.closest('details')
       if (details && !details.contains(event.target) && !event.target.closest?.('.ai-settings-popover')) details.open = false
     }
     const onKeyDown = (event) => {
-      if (event.key !== 'Escape') return
+      // A modal dialog handles its own Escape; do not also close the popover
+      // behind it (or steal its focus return) for the same keypress.
+      if (event.key !== 'Escape' || document.querySelector('.ai-modal')) return
       const details = settingsAnchor.current?.closest('details')
       if (details?.open) { details.open = false; settingsAnchor.current?.focus() }
     }
@@ -415,6 +418,7 @@ export function AiPanel({ state, dispatch, code, configChoice, onConfigChoice, o
   const [prompt, setPrompt] = useState('')
   const nextId = useRef(1)
   const transcript = useRef(null)
+  const stickBottom = useRef(true) // starts stuck so a reopened panel opens at the latest message
   const status = state.status
   const busy = Boolean(state.activeId) || Boolean(status?.busy)
   const setupState = status?.state
@@ -422,7 +426,7 @@ export function AiPanel({ state, dispatch, code, configChoice, onConfigChoice, o
 
   useEffect(() => {
     const el = transcript.current
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 90) el.scrollTop = el.scrollHeight
+    if (el && stickBottom.current) el.scrollTop = el.scrollHeight
   }, [state.messages])
 
   const sendPrompt = () => {
@@ -481,7 +485,8 @@ export function AiPanel({ state, dispatch, code, configChoice, onConfigChoice, o
         </div>
       )}
 
-      <div className={`ai-transcript${state.messages.length ? '' : ' is-empty'}`} ref={transcript} role="log" aria-label="AI conversation" aria-live="off">
+      <div className={`ai-transcript${state.messages.length ? '' : ' is-empty'}`} ref={transcript} role="log" aria-label="AI conversation" aria-live="off"
+        onScroll={(event) => { const el = event.currentTarget; stickBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 90 }}>
         {!state.messages.length && <p className="ai-empty">{ready ? 'Describe a model or ask for a change to your OpenSCAD code.' : 'Set up pi above, then describe a model or ask for a change.'}</p>}
         {state.messages.map((message, index) => (
           <article key={`${message.role}-${message.id || message.callId || index}`} className={`ai-message ai-message-${message.role}`}>

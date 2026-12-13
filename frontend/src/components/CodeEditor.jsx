@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
 import { EditorState } from '@codemirror/state'
-import { defaultKeymap, history, historyKeymap, indentMore } from '@codemirror/commands'
+import { defaultKeymap, history, historyKeymap, indentMore, outdentMore } from '@codemirror/commands'
 import { bracketMatching, indentUnit } from '@codemirror/language'
 import { EditorView, drawSelection, highlightActiveLine, keymap } from '@codemirror/view'
 import { widenNativeSelectAll } from '../editorSelection.js'
@@ -37,6 +37,12 @@ export const CodeEditor = forwardRef(function CodeEditor({ value, onChange, onRu
   callbacks.current = { onChange, onRun }
 
   useEffect(() => {
+    const selectionSpansLines = (editorView) => {
+      const sel = editorView.state.selection
+      const doc = editorView.state.doc
+      return sel.ranges.length > 1
+        || sel.ranges.some((r) => doc.lineAt(r.from).number !== doc.lineAt(r.to).number)
+    }
     const editor = new EditorView({
       state: EditorState.create({
         doc: value,
@@ -58,14 +64,16 @@ export const CodeEditor = forwardRef(function CodeEditor({ value, onChange, onRu
             { key: 'Tab', run: (editorView) => {
               // Indent only with a selection; a bare cursor lets Tab move
               // focus out of the editor like any other control.
-              const sel = editorView.state.selection
-              const doc = editorView.state.doc
-              const multiLine = sel.ranges.length > 1
-                || sel.ranges.some((r) => doc.lineAt(r.from).number !== doc.lineAt(r.to).number)
-              if (sel.main.empty && !multiLine) return false
+              if (editorView.state.selection.main.empty && !selectionSpansLines(editorView)) return false
               return indentMore(editorView)
             } },
-            ...defaultKeymap,
+            { key: 'Shift-Tab', run: (editorView) => {
+              if (editorView.state.selection.main.empty && !selectionSpansLines(editorView)) return false
+              return outdentMore(editorView)
+            } },
+            // Keep any Tab binding out of the defaults too, so the bare-cursor
+            // focus-out above cannot be overridden by a later keymap entry.
+            ...defaultKeymap.filter((binding) => binding.key !== 'Tab' && binding.key !== 'Shift-Tab'),
             ...historyKeymap,
           ]),
           EditorView.updateListener.of((update) => {
@@ -101,8 +109,9 @@ export const CodeEditor = forwardRef(function CodeEditor({ value, onChange, onRu
   useImperativeHandle(ref, () => ({
     goToLine(line) {
       const editor = view.current
-      if (!editor || !line) return
-      const target = editor.state.doc.line(Math.min(Math.max(1, line), editor.state.doc.lines))
+      const lineNumber = Math.floor(Number(line))
+      if (!editor || !Number.isFinite(lineNumber) || lineNumber < 1) return
+      const target = editor.state.doc.line(Math.min(lineNumber, editor.state.doc.lines))
       editor.dispatch({ selection: { anchor: target.from }, scrollIntoView: true })
       editor.focus()
     },

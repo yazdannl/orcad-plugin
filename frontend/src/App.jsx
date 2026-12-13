@@ -66,9 +66,11 @@ function EnginePill({ engine, onDetails }) {
     : state === 'idle'
       ? 'OpenSCAD is set up once, when you render your first model. OrcaSlicer then asks whether OrcaCAD may start it: choose Yes once and it will not ask again.'
       : text
+  // No role="status": the setup percentage in the text would make a live
+  // region announce every progress tick.
   if (state !== 'failed') {
     return (
-      <div className={`pill pill-${tone}`} title={title} role="status">
+      <div className={`pill pill-${tone}`} title={title}>
         <span className="pill-dot" />
         <span className="pill-text">{text}</span>
       </div>
@@ -76,7 +78,7 @@ function EnginePill({ engine, onDetails }) {
   }
   return (
     <button type="button" className={`pill pill-${tone}`} title={title} onClick={onDetails}
-      aria-label={`OpenSCAD unavailable. ${text}. Show details`}>
+      aria-label="OpenSCAD unavailable. Show details">
       <span className="pill-dot" />
       <span className="pill-text">{text}</span>
     </button>
@@ -126,6 +128,8 @@ export default function App() {
   const viewport = useRef(null)
   const codeEditorRef = useRef(null)
   const shareRef = useRef(null)
+  const shareButtonRef = useRef(null)
+  const previewCode = useRef(null) // { id, code } of the last code preview sent
   const resetTimer = useRef(null)
   const searchRef = useRef(null)
   const nextId = useRef(1)
@@ -188,6 +192,8 @@ export default function App() {
 
   useEffect(() => { setAttrib(null) }, [query, category])
   useEffect(() => { setParamQuery('') }, [objectKey])
+  // A pending Reset confirmation belongs to the model it was armed on.
+  useEffect(() => { setConfirmReset(false); clearTimeout(resetTimer.current) }, [objectKey])
 
   // / focuses the model search, and the arrow keys walk its results without
   // taking focus away, so a card can be opened from the keyboard.
@@ -246,6 +252,9 @@ export default function App() {
       if (mesh) {
         setPreview({ mesh, stats: meshStats(mesh), duration: msg.duration_ms, cached: msg.cached })
         setError(null)
+        // Only a successful preview cleans the dirty flag, and only for the
+        // exact code that render was sent with.
+        if (previewCode.current?.id === msg.id) setRenderedCode(previewCode.current.code)
       } else {
         setError({ message: msg.ok ? 'The preview mesh could not be decoded.' : msg.error, fields: fieldErrors(msg), line: msg.line })
         if (String(msg.error_code).startsWith('openscad_')) setEngine({ state: 'failed', error: msg.error })
@@ -357,8 +366,8 @@ export default function App() {
     if (!bridge.send({ type: 'render', id, purpose: 'preview', quality, ...job })) {
       setPending(null)
       setError({ message: 'Could not reach the plugin. Reopen the OrcaCAD tab and try again.', fields: {} })
-    } else if (mode === 'code') {
-      setRenderedCode(job.code)
+    } else {
+      previewCode.current = mode === 'code' ? { id, code: job.code } : null
     }
   }, [quality, source])
 
@@ -482,6 +491,8 @@ export default function App() {
     setCategory(ALL)
     setShareOpen(false)
     setShareText('')
+    setShareError('')
+    shareButtonRef.current?.focus()
     notify('success', `Loaded settings for ${objectMeta(key).label}.`)
   }
 
@@ -522,9 +533,12 @@ export default function App() {
           <div className="segmented quality" role="radiogroup" aria-label="Quality" onKeyDown={(event) => {
             const keys = qualityKeys()
             const idx = keys.indexOf(quality)
-            const next = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? keys[(idx + 1) % keys.length]
-              : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? keys[(idx - 1 + keys.length) % keys.length]
-              : event.key === 'Home' ? keys[0] : event.key === 'End' ? keys[keys.length - 1] : null
+            let nextIdx = null
+            if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIdx = idx >= 0 ? (idx + 1) % keys.length : 0
+            else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIdx = idx >= 0 ? (idx - 1 + keys.length) % keys.length : keys.length - 1
+            else if (event.key === 'Home') nextIdx = 0
+            else if (event.key === 'End') nextIdx = keys.length - 1
+            const next = nextIdx === null ? undefined : keys[nextIdx]
             if (next) { event.preventDefault(); setQuality(next); event.currentTarget.querySelector(`[data-quality="${next}"]`)?.focus() }
           }}>
             {qualityKeys().map((key) => (
@@ -633,7 +647,7 @@ export default function App() {
                     <p className="muted">{object?.description}</p>
                   </div>
                   <div className="head-actions">
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setShareError(''); setShareOpen((open) => !open) }}
+                    <button type="button" className="btn btn-ghost btn-sm" ref={shareButtonRef} onClick={() => { setShareError(''); setShareOpen((open) => !open) }}
                       aria-expanded={shareOpen} aria-controls="share-block" title="Copy or load model settings">
                       <Icon name="copy" size={15} /><span>Share</span>
                     </button>
@@ -656,7 +670,7 @@ export default function App() {
                     <div className="share-actions">
                       <button type="button" className="btn btn-primary btn-sm" onClick={loadConfig} disabled={!shareText.trim()}>Load</button>
                       <button type="button" className="btn btn-ghost btn-sm"
-                        onClick={() => { setShareOpen(false); setShareText(''); setShareError('') }}>Cancel</button>
+                        onClick={() => { setShareOpen(false); setShareText(''); setShareError(''); shareButtonRef.current?.focus() }}>Cancel</button>
                     </div>
                   </section>
                 )}
@@ -803,8 +817,8 @@ export default function App() {
           {(pending || busyOps.length > 0) && (
             <div className="stage-progress">
               <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100}
-                {...(pending?.progress !== undefined ? { 'aria-valuenow': Math.round(pending.progress * 100) } : {})}
-                aria-label={barOp?.message || pending?.message}>
+                {...(pending?.progress !== undefined ? { 'aria-valuenow': Math.max(0, Math.min(100, Math.round(pending.progress * 100))) } : {})}
+                aria-label={pending?.progress !== undefined ? pending?.message || barOp?.message : barOp?.message || pending?.message}>
                 <span style={pending?.progress !== undefined ? { width: `${pending.progress * 100}%` } : undefined}
                   className={pending?.progress !== undefined ? '' : 'is-indeterminate'} />
               </div>

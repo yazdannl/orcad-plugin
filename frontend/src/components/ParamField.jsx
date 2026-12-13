@@ -25,7 +25,8 @@ function NumberField({ param, value, disabled, onChange, id }) {
           <input id={id} type="number" inputMode="decimal" min={param.min} max={param.max} step={param.step}
             value={text} disabled={disabled} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}
             onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { commit(text); e.currentTarget.blur() } }}
+            // Blur commits once; committing here too would fire onChange twice.
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
             onBlur={() => commit(text)} />
           {param.unit && <span className="unit">{param.unit}</span>}
         </div>
@@ -79,9 +80,11 @@ export function ParamField({ param, value, disabled, disabledHint, serverError, 
         <div className="segmented segmented-sm" role="radiogroup" aria-label={param.label} id={id} onKeyDown={(event) => {
           if (disabled) return
           const idx = options.findIndex((o) => o.value === value)
-          const next = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? options[(idx + 1) % options.length]
-            : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? options[(idx - 1 + options.length) % options.length] : null
-          if (next) { event.preventDefault(); onChange(next.value); event.currentTarget.querySelectorAll('button')[options.indexOf(next)]?.focus() }
+          let nextIdx = null
+          if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIdx = idx >= 0 ? (idx + 1) % options.length : 0
+          else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIdx = idx >= 0 ? (idx - 1 + options.length) % options.length : options.length - 1
+          const next = nextIdx === null ? undefined : options[nextIdx]
+          if (next) { event.preventDefault(); onChange(next.value); event.currentTarget.querySelectorAll('button')[nextIdx]?.focus() }
         }}>
           {options.map((o) => (
             <button key={o.value} type="button" role="radio" aria-checked={value === o.value} disabled={disabled}
