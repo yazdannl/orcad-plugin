@@ -490,7 +490,7 @@ html:root .editor-input .cm-line { padding: 0; }
 html:root .editor-input .cm-selectionBackground { background: rgba(34, 211, 238, .24); }
 .code-hint { font-size: .8rem; color: var(--muted); }
 .dirty-badge {
-  display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
+  display: inline-flex; flex: none; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; white-space: nowrap;
   border: 1px solid var(--line-strong); background: var(--soft); color: var(--soft-text);
   font-size: .78rem; font-weight: 600;
 }
@@ -857,6 +857,7 @@ html:root .object-star[aria-pressed="true"] .icon { fill: currentColor; }
   .stage-toolbar::-webkit-scrollbar { display: none; }
   html:root .stage-toolbar .icon-btn { flex: none; }
   .toolbar-sep { display: none; }
+  .viewport-hint { bottom: 88px; }
   .workspace { padding: 8px; gap: 8px; }
   .ai-panel-head { align-items: flex-start; }
   .ai-actions { gap: 4px; }
