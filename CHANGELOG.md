@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.31 — Optional SpaceMouse navigation (2026-12-13)
+
+- **Optional 3Dconnexion SpaceMouse support.** Six-axis navigation (pan, zoom, tilt, roll and rotate at the same time) with adjustable sensitivity and per-axis inversion, disabled by default and enabled from the viewport's gear menu. It uses the optional `hidapi` Python package; no HID binaries are bundled and no new mandatory dependencies are required, so regular mouse navigation works exactly as before when SpaceMouse is off or `hidapi` is unavailable.
+
+- **Viewport gear menu.** The projection switch (Perspective/Orthographic), the SpaceMouse toggle and its settings now live behind one gear button at the top right of the viewport instead of floating controls. Perspective remains the default projection; orthographic is an explicit choice, available with or without SpaceMouse, and disabling SpaceMouse (including after a device or bridge error) restores perspective automatically.
+
 ## 0.9.30 — Editor select-all and button styling fixes (2026-12-13)
 
 - **Fixed Select All in the code editor on macOS.** Cmd+A now selects the whole document instead of only the lines currently rendered on screen. CodeMirror renders just the visible lines, the host app's native Select All chose only those, and desktop WebKit (unlike Chrome) did not widen the selection back to the full file; the editor now applies the same widening check CodeMirror uses.
