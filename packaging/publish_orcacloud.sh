@@ -122,7 +122,6 @@ status="$(curl -sS -o "$response" -w '%{http_code}' \
   -H "Authorization: Bearer $oidc_token" "${args[@]}" \
   "$RELEASE_URL")"
 body="$(cat "$response")"
-echo "$body"
 # A 401 means Orca Cloud did not accept the identity, so report the identity it
 # was given: the token's public claims are safe to print (the signature is not),
 # and repository_id is what the portal connection records at connect time.
@@ -152,4 +151,7 @@ if [ "$status" != "201" ]; then
   echo "$reason" >&2
   exit 1
 fi
+# Success: print only the outcome. The full response holds check results meant
+# only for the plugin owner (and this repository's logs are public).
+printf '%s' "$body" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("published:", json.dumps({"status": 201, "version": d.get("version"), "level": (d.get("security") or {}).get("level")}))'
 echo "::notice title=Orca Cloud::published orcad $version"
