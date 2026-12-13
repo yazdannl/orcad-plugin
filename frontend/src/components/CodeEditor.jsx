@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
 import { EditorState } from '@codemirror/state'
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { defaultKeymap, history, historyKeymap, indentMore } from '@codemirror/commands'
 import { bracketMatching, indentUnit } from '@codemirror/language'
 import { EditorView, drawSelection, highlightActiveLine, keymap } from '@codemirror/view'
 import { widenNativeSelectAll } from '../editorSelection.js'
@@ -10,8 +10,8 @@ const editorTheme = EditorView.theme({
   '&': { height: '100%', backgroundColor: 'transparent', color: 'var(--text)' },
   '&.cm-focused': { outline: 'none' },
   '.cm-scroller': { overflow: 'auto', fontFamily: 'var(--mono)', lineHeight: '1.6' },
-  '.cm-content': { padding: '10px 12px', caretColor: '#22d3ee' },
-  '.cm-cursor': { borderLeftColor: '#22d3ee' },
+  '.cm-content': { padding: '10px 12px', caretColor: 'var(--focus)' },
+  '.cm-cursor': { borderLeftColor: 'var(--focus)' },
   '.cm-activeLine': { backgroundColor: 'rgba(148, 163, 184, .07)' },
 }, { dark: true })
 
@@ -28,7 +28,7 @@ const nativeSelectAll = EditorView.updateListener.of((update) => {
   })
 })
 
-export function CodeEditor({ value, onChange, onRun, errorLine }) {
+export const CodeEditor = forwardRef(function CodeEditor({ value, onChange, onRun, errorLine }, ref) {
   const host = useRef(null)
   const gutter = useRef(null)
   const view = useRef(null)
@@ -56,9 +56,14 @@ export function CodeEditor({ value, onChange, onRun, errorLine }) {
           keymap.of([
             { key: 'Mod-Enter', run: () => { callbacks.current.onRun(); return true } },
             { key: 'Tab', run: (editorView) => {
-              const { from, to } = editorView.state.selection.main
-              editorView.dispatch({ changes: { from, to, insert: '  ' }, selection: { anchor: from + 2 } })
-              return true
+              // Indent only with a selection; a bare cursor lets Tab move
+              // focus out of the editor like any other control.
+              const sel = editorView.state.selection
+              const doc = editorView.state.doc
+              const multiLine = sel.ranges.length > 1
+                || sel.ranges.some((r) => doc.lineAt(r.from).number !== doc.lineAt(r.to).number)
+              if (sel.main.empty && !multiLine) return false
+              return indentMore(editorView)
             } },
             ...defaultKeymap,
             ...historyKeymap,
@@ -93,6 +98,16 @@ export function CodeEditor({ value, onChange, onRun, errorLine }) {
     }
   }, [value])
 
+  useImperativeHandle(ref, () => ({
+    goToLine(line) {
+      const editor = view.current
+      if (!editor || !line) return
+      const target = editor.state.doc.line(Math.min(Math.max(1, line), editor.state.doc.lines))
+      editor.dispatch({ selection: { anchor: target.from }, scrollIntoView: true })
+      editor.focus()
+    },
+  }), [])
+
   return (
     <div className="editor">
       <div className="editor-gutter" ref={gutter} aria-hidden="true">
@@ -103,4 +118,4 @@ export function CodeEditor({ value, onChange, onRun, errorLine }) {
       <div className="editor-input" ref={host} />
     </div>
   )
-}
+})

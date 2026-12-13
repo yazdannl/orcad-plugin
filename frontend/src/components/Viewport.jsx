@@ -84,7 +84,7 @@ function mount({ THREE, OrbitControls }, el, { setNote, setMeasure, onCamera }) 
   }
   const createControls = (activeCamera) => {
     const next = new OrbitControls(activeCamera, canvas)
-    next.enableDamping = Boolean(renderer)
+    next.enableDamping = Boolean(renderer) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
     next.dampingFactor = 0.12
     next.screenSpacePanning = true
     next.zoomToCursor = true
@@ -368,6 +368,30 @@ function mount({ THREE, OrbitControls }, el, { setNote, setMeasure, onCamera }) 
       setMesh,
       setView: (name) => setView(name),
       fit: () => setView('iso'),
+      orbitKey: (azimuth, polar) => {
+        resumeOrbit()
+        const offset = camera.position.clone().sub(controls.target)
+        if (azimuth) offset.applyAxisAngle(camera.up.clone().normalize(), azimuth)
+        if (polar) offset.applyAxisAngle(new Vector3(1, 0, 0).applyQuaternion(camera.quaternion).normalize(), polar)
+        camera.position.copy(controls.target).add(offset)
+        controls.update()
+        request()
+        reportCamera()
+      },
+      zoomStep: (factor) => {
+        resumeOrbit()
+        if (camera.isOrthographicCamera) {
+          camera.zoom = Math.max(0.00001, Math.min(10000, camera.zoom * factor))
+          camera.updateProjectionMatrix()
+        } else {
+          const offset = camera.position.clone().sub(controls.target)
+          offset.setLength(Math.max(0.5, Math.min(10000, offset.length() / factor)))
+          camera.position.copy(controls.target).add(offset)
+        }
+        controls.update()
+        request()
+        reportCamera()
+      },
       snapshot: capture,
       clearMeasure,
       options: (next) => {
@@ -456,12 +480,35 @@ export const Viewport = forwardRef(function Viewport({ mesh, fitKey, camera, mea
     snapshot: () => api.current?.snapshot() || null,
   }), [])
 
+  const [hintDismissed, setHintDismissed] = useState(false)
+  useEffect(() => {
+    const el = host.current
+    if (!el) return undefined
+    const dismiss = () => setHintDismissed(true)
+    el.addEventListener('pointerdown', dismiss, { once: true })
+    return () => el.removeEventListener('pointerdown', dismiss)
+  }, [])
+  const onViewportKeyDown = (event) => {
+    const step = 0.22
+    if (event.key === 'ArrowLeft') api.current?.orbitKey(-step, 0)
+    else if (event.key === 'ArrowRight') api.current?.orbitKey(step, 0)
+    else if (event.key === 'ArrowUp') api.current?.orbitKey(0, -step)
+    else if (event.key === 'ArrowDown') api.current?.orbitKey(0, step)
+    else if (event.key === '+' || event.key === '=') api.current?.zoomStep(1.25)
+    else if (event.key === '-') api.current?.zoomStep(0.8)
+    else if (event.key === '0') api.current?.fit()
+    else return
+    event.preventDefault()
+  }
+
   return (
-    <div className={`viewport${dimmed ? ' is-dimmed' : ''}`} ref={host} role="img"
-      aria-label="3D model preview. Drag to rotate, right-drag to pan, scroll to zoom.">
+    <div className={`viewport${dimmed ? ' is-dimmed' : ''}`} ref={host} role="region" aria-roledescription="3D viewport" tabIndex={0}
+      onKeyDown={onViewportKeyDown}
+      aria-label="3D model preview. Drag to rotate, right-drag to pan, scroll to zoom. Arrow keys rotate, plus and minus zoom, 0 fits the model.">
       {/* never render a text node here: React would wipe the imperatively added canvas */}
       {note ? <div className="viewport-note">{note}</div> : null}
       {measure && measureText ? <div className="viewport-measure" role="status">{measureText}</div> : null}
+      {!hintDismissed && <div className="viewport-hint">Drag to orbit · Scroll to zoom · Right-drag to pan</div>}
     </div>
   )
 })

@@ -23,12 +23,14 @@ function NumberField({ param, value, disabled, onChange, id }) {
           onChange={(e) => commit(e.target.value)} />
         <div className={`number-box${error ? ' has-error' : ''}`}>
           <input id={id} type="number" inputMode="decimal" min={param.min} max={param.max} step={param.step}
-            value={text} disabled={disabled} aria-invalid={Boolean(error)}
-            onChange={(e) => commit(e.target.value)} onBlur={() => { if (error) { setText(String(value)); setError(null) } }} />
+            value={text} disabled={disabled} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { commit(text); e.currentTarget.blur() } }}
+            onBlur={() => commit(text)} />
           {param.unit && <span className="unit">{param.unit}</span>}
         </div>
       </div>
-      {error && <p className="field-error" role="alert">{error}</p>}
+      {error && <p id={`${id}-error`} className="field-error" role="alert">{error}</p>}
     </>
   )
 }
@@ -40,9 +42,10 @@ function TextField({ param, value, disabled, onChange, id }) {
     <>
       <textarea id={id} className="text-input" rows={param.rows || 2} maxLength={param.max_length}
         placeholder={param.placeholder} value={value} disabled={disabled} aria-invalid={Boolean(problem)}
+        aria-describedby={problem ? `${id}-error` : undefined}
         spellCheck="false"
         onChange={(e) => onChange(e.target.value)} />
-      {problem && <p className="field-error" role="alert">{problem}</p>}
+      {problem && <p id={`${id}-error`} className="field-error" role="alert">{problem}</p>}
       {param.max_length && <p className="field-count">{count}/{param.max_length}</p>}
     </>
   )
@@ -69,11 +72,17 @@ export function ParamField({ param, value, disabled, disabledHint, serverError, 
   return (
     <div className={`field${disabled ? ' is-disabled' : ''}${serverError ? ' is-invalid' : ''}`}>
       <div className="field-head">
-        <label htmlFor={id}>{param.label}</label>
-        {hint && <span className="field-hint" tabIndex={0} data-tip={hint} aria-label={hint}>?</span>}
+        <label htmlFor={segmented ? undefined : id}>{param.label}</label>
+        {hint && <button type="button" className="field-hint" data-tip={hint} aria-label={`About ${param.label}: ${hint}`}>?</button>}
       </div>
       {segmented ? (
-        <div className="segmented segmented-sm" role="radiogroup" aria-label={param.label} id={id}>
+        <div className="segmented segmented-sm" role="radiogroup" aria-label={param.label} id={id} onKeyDown={(event) => {
+          if (disabled) return
+          const idx = options.findIndex((o) => o.value === value)
+          const next = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? options[(idx + 1) % options.length]
+            : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? options[(idx - 1 + options.length) % options.length] : null
+          if (next) { event.preventDefault(); onChange(next.value); event.currentTarget.querySelectorAll('button')[options.indexOf(next)]?.focus() }
+        }}>
           {options.map((o) => (
             <button key={o.value} type="button" role="radio" aria-checked={value === o.value} disabled={disabled}
               className={value === o.value ? 'is-active' : ''} onClick={() => onChange(o.value)}>{o.label}</button>

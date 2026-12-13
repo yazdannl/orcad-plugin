@@ -8,19 +8,18 @@ export function mountSpaceMouse({ el, canvas, camera, controls, Vector3, request
   getNavigation = () => ({ camera, controls }), onEnabledChange = () => {},
   getOrthographic = () => false, onProjectionChange = () => {} }) {
   if (!bridge.available) return () => {}
-  const smGear=document.createElement("button");smGear.type="button";smGear.textContent="⚙";smGear.title="Viewport and SpaceMouse settings";smGear.style.cssText="position:absolute;top:12px;right:12px;z-index:21;padding:6px 9px;background:#102b32;color:#9ff5e8;border:1px solid #289e96;border-radius:6px;cursor:pointer;font:14px sans-serif";el.appendChild(smGear);
-  const smPanel=document.createElement("div");smPanel.style.cssText="display:none;position:absolute;top:52px;right:12px;z-index:22;background:#152334;color:#e5edf5;border:1px solid #289e96;border-radius:8px;padding:12px;width:255px;font:13px sans-serif;box-shadow:0 6px 20px #0008";smPanel.style.display="none";el.appendChild(smPanel);
-  const smHead=document.createElement("strong");smHead.textContent="Viewport settings";smPanel.appendChild(smHead);
+  const smGear=document.createElement("button");smGear.type="button";smGear.className="sm-gear";smGear.title="Viewport and SpaceMouse settings";smGear.setAttribute("aria-label","Viewport and SpaceMouse settings");smGear.setAttribute("aria-expanded","false");smGear.setAttribute("aria-controls","sm-viewport-panel");smGear.innerHTML='<svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.6v3M12 18.4v3M2.6 12h3M18.4 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" /></svg>';el.appendChild(smGear);
+  const smPanel=document.createElement("div");smPanel.className="sm-panel";smPanel.id="sm-viewport-panel";smPanel.setAttribute("role","group");smPanel.setAttribute("aria-label","Viewport settings");smPanel.style.display="none";el.appendChild(smPanel);
+  const smHead=document.createElement("strong");smHead.className="sm-panel-head";smHead.textContent="Viewport settings";smPanel.appendChild(smHead);
   const projButton=document.createElement("button");
-  projButton.type="button";
-  projButton.style.cssText="margin-top:10px;width:100%;padding:7px 10px;background:#102b32;color:#9ff5e8;border:1px solid #289e96;border-radius:6px;cursor:pointer;font:12px sans-serif";
+  projButton.type="button"; projButton.className="btn btn-sm";
   const updateProjectionButton=()=>{const ortho=Boolean(getOrthographic());projButton.textContent=ortho?"Orthographic":"Perspective";projButton.title=ortho?"Switch to perspective projection":"Switch to orthographic projection";projButton.setAttribute("aria-pressed",String(ortho));};
   projButton.onclick=()=>{onProjectionChange(!getOrthographic());updateProjectionButton();};
   updateProjectionButton();
   smPanel.appendChild(projButton);
   const smButton=document.createElement("button");
-  smButton.type="button"; smButton.textContent="SpaceMouse: OFF";
-  smButton.style.cssText="margin-top:8px;width:100%;padding:7px 10px;background:#102b32;color:#9ff5e8;border:1px solid #289e96;border-radius:6px;cursor:pointer;font:12px sans-serif";
+  smButton.type="button"; smButton.textContent="SpaceMouse: OFF"; smButton.className="btn btn-sm";
+  smButton.setAttribute("role","switch"); smButton.setAttribute("aria-checked","false");
   smButton.title="Enable SpaceMouse; keep the pointer inside the viewport";
   smPanel.appendChild(smButton);
   const smDefaults={reverse:[false,false,false,false,false,false],speed:1};
@@ -36,23 +35,32 @@ export function mountSpaceMouse({ el, canvas, camera, controls, Vector3, request
       if(Number.isFinite(saved.speed))smConfig.speed=Math.max(.2,Math.min(3,saved.speed));
     }
   }catch{}
-  const smNote=document.createElement("div");smNote.style.cssText="margin:10px 0 8px;color:#aabed0";smNote.textContent="Reverse individual axes";smPanel.appendChild(smNote);
+  const smNote=document.createElement("div");smNote.className="sm-panel-note";smNote.textContent="Reverse individual axes";smPanel.appendChild(smNote);
   const smNames=["Pan left/right","Zoom","Pan up/down","Tilt forward/backward","Roll","Rotate left/right"];
   const smChecks=[];const smSave=()=>{try{localStorage.setItem(smConfigKey,JSON.stringify(smConfig));smStatus.textContent="Settings saved"}catch{smStatus.textContent="Changes apply to this session only"}};
-  smNames.forEach((name,index)=>{const label=document.createElement("label");label.style.cssText="display:flex;align-items:center;gap:8px;margin:9px 0;cursor:pointer";const cb=document.createElement("input");cb.type="checkbox";cb.checked=smConfig.reverse[index];cb.onchange=()=>{smConfig.reverse[index]=cb.checked;smSave()};smChecks.push(cb);label.append(cb,document.createTextNode(name));smPanel.appendChild(label)});
-  const smSpeedLabel=document.createElement("div");smSpeedLabel.style.marginTop="12px";smPanel.appendChild(smSpeedLabel);const smSpeed=document.createElement("input");smSpeed.type="range";smSpeed.min="0.2";smSpeed.max="3";smSpeed.step="0.1";smSpeed.value=String(smConfig.speed);smSpeed.style.width="100%";smPanel.appendChild(smSpeed);const smSpeedText=()=>{smSpeedLabel.textContent="Sensitivity: "+smConfig.speed.toFixed(1)+"×"};smSpeedText();smSpeed.oninput=()=>{smConfig.speed=Number(smSpeed.value);smSpeedText();smSave()};
-  const smReset=document.createElement("button");smReset.type="button";smReset.textContent="Reset";smReset.style.cssText="margin-top:8px;padding:5px 10px;cursor:pointer";smPanel.appendChild(smReset);const smStatus=document.createElement("div");smStatus.style.cssText="margin-top:8px;color:#aabed0;font-size:11px";smPanel.appendChild(smStatus);smReset.onclick=()=>{smConfig={reverse:[...smDefaults.reverse],speed:1};smChecks.forEach((cb,index)=>cb.checked=smDefaults.reverse[index]);smSpeed.value="1";smSpeedText();smSave()};smGear.onclick=()=>{smPanel.style.display=smPanel.style.display==="none"?"block":"none"};
+  smNames.forEach((name,index)=>{const label=document.createElement("label");const cb=document.createElement("input");cb.type="checkbox";cb.checked=smConfig.reverse[index];cb.onchange=()=>{smConfig.reverse[index]=cb.checked;smSave()};smChecks.push(cb);label.append(cb,document.createTextNode(name));smPanel.appendChild(label)});
+  const smSpeedLabel=document.createElement("div");smSpeedLabel.style.marginTop="12px";smPanel.appendChild(smSpeedLabel);const smSpeed=document.createElement("input");smSpeed.type="range";smSpeed.className="slider";smSpeed.min="0.2";smSpeed.max="3";smSpeed.step="0.1";smSpeed.value=String(smConfig.speed);smSpeed.setAttribute("aria-label","Sensitivity");smPanel.appendChild(smSpeed);const smSpeedText=()=>{smSpeedLabel.textContent="Sensitivity: "+smConfig.speed.toFixed(1)+"×";smSpeed.style.setProperty?.("--pct",((smConfig.speed-.2)/2.8*100)+"%")};smSpeedText();smSpeed.oninput=()=>{smConfig.speed=Number(smSpeed.value);smSpeedText();smSave()};
+  const smReset=document.createElement("button");smReset.type="button";smReset.className="btn btn-sm";smReset.textContent="Reset";smPanel.appendChild(smReset);const smStatus=document.createElement("div");smStatus.className="sm-panel-note";smStatus.style.fontSize=".8rem";smPanel.appendChild(smStatus);smReset.onclick=()=>{smConfig={reverse:[...smDefaults.reverse],speed:1};smChecks.forEach((cb,index)=>cb.checked=smDefaults.reverse[index]);smSpeed.value="1";smSpeedText();smSave()};
+  const setPanelOpen=(open)=>{smPanel.style.display=open?"block":"none";smGear.setAttribute("aria-expanded",String(open));};
+  smGear.onclick=()=>setPanelOpen(smPanel.style.display!=="block");
 
   let smEnabled=false,smHover=false,smPending=false,smSent=0,smLast=0,smMotion=0;
+  const updateSmButton=()=>{smButton.setAttribute("aria-checked",String(smEnabled));smGear.classList?.toggle("is-on",smEnabled);};
   const setEnabled = enabled => {
     if (smEnabled === enabled) return;
     smEnabled = enabled;
+    updateSmButton();
     // Disabling SpaceMouse (toggle, HID error or bridge failure) restores
     // the default perspective projection.
     if (!enabled && getOrthographic()) onProjectionChange(false);
     updateProjectionButton();
     onEnabledChange(enabled);
   };
+  updateSmButton();
+  const smPanelPointerDown=(event)=>{if(smPanel.style.display==="block"&&!smPanel.contains?.(event.target)&&!smGear.contains?.(event.target))setPanelOpen(false);};
+  const smPanelKeyDown=(event)=>{if(event.key==="Escape"&&smPanel.style.display==="block"){setPanelOpen(false);smGear.focus?.();}};
+  document.addEventListener("pointerdown",smPanelPointerDown);
+  document.addEventListener("keydown",smPanelKeyDown);
   const smStop=()=>{smPending=false;smLast=0;smMotion=0;bridge.send({type:"spacemouse_stop"})};
   const smEnter=()=>{smHover=true};
   const smLeave=()=>{smHover=false;if(smEnabled)smStop()};
@@ -118,6 +126,6 @@ export function mountSpaceMouse({ el, canvas, camera, controls, Vector3, request
    if(smPending&&performance.now()-smSent<1000)return;
    smPending=true;smSent=performance.now();if(!bridge.send({type:"spacemouse_poll"})){smPending=false;setEnabled(false);smButton.textContent="SpaceMouse: OFF (bridge error)";smButton.title="Host bridge unavailable. Click to retry."}
   },30);
-  const smDispose=()=>{clearInterval(smTimer);smUnsub();smStop();el.removeEventListener("pointerenter",smEnter);el.removeEventListener("pointerleave",smLeave);window.removeEventListener("blur",smBlur);document.removeEventListener("visibilitychange",smVisibility);canvas.removeEventListener("wheel",smWheel,true);smButton.remove();smGear.remove();smPanel.remove()};
+  const smDispose=()=>{clearInterval(smTimer);smUnsub();smStop();el.removeEventListener("pointerenter",smEnter);el.removeEventListener("pointerleave",smLeave);window.removeEventListener("blur",smBlur);document.removeEventListener("visibilitychange",smVisibility);document.removeEventListener("pointerdown",smPanelPointerDown);document.removeEventListener("keydown",smPanelKeyDown);canvas.removeEventListener("wheel",smWheel,true);smButton.remove();smGear.remove();smPanel.remove()};
   return smDispose
 }

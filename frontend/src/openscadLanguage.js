@@ -47,16 +47,19 @@ const openScadParser = {
   },
 }
 
+// Theme-paired via --code-* tokens in style.css (dark default, light
+// overrides), so the palette follows the host theme without reconfiguring
+// the editor. Every light value is >= 4.5:1 on the light --field.
 const openScadStyle = HighlightStyle.define([
-  { tag: t.keyword, color: '#c792ea' },
-  { tag: t.standard(t.variableName), color: '#82aaff' },
-  { tag: t.atom, color: '#ffcb6b' },
-  { tag: t.string, color: '#c3e88d' },
-  { tag: t.number, color: '#f78c6c' },
-  { tag: t.comment, color: '#74839a', fontStyle: 'italic' },
-  { tag: t.operator, color: '#89ddff' },
-  { tag: t.punctuation, color: '#a6accd' },
-  { tag: t.special(t.variableName), color: '#f78c6c' },
+  { tag: t.keyword, color: 'var(--code-keyword)' },
+  { tag: t.standard(t.variableName), color: 'var(--code-var)' },
+  { tag: t.atom, color: 'var(--code-atom)' },
+  { tag: t.string, color: 'var(--code-string)' },
+  { tag: t.number, color: 'var(--code-number)' },
+  { tag: t.comment, color: 'var(--code-comment)', fontStyle: 'italic' },
+  { tag: t.operator, color: 'var(--code-operator)' },
+  { tag: t.punctuation, color: 'var(--code-punct)' },
+  { tag: t.special(t.variableName), color: 'var(--code-special)' },
 ])
 
 export const openScadLanguage = StreamLanguage.define(openScadParser)

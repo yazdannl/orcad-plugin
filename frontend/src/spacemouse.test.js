@@ -173,11 +173,15 @@ test('projection defaults to perspective and toggles from the gear panel', t => 
 
 test('gear button opens and closes the settings panel', t => {
   const s = setup(t)
-  assert.equal(s.gear.textContent, '⚙')
+  assert.equal(s.gear.getAttribute('aria-label'), 'Viewport and SpaceMouse settings')
+  assert.match(s.gear.innerHTML, /<svg/)
+  assert.equal(s.gear.getAttribute('aria-expanded'), 'false')
   s.gear.onclick()
   assert.equal(s.panel.style.display, 'block')
+  assert.equal(s.gear.getAttribute('aria-expanded'), 'true')
   s.gear.onclick()
   assert.equal(s.panel.style.display, 'none')
+  assert.equal(s.gear.getAttribute('aria-expanded'), 'false')
 })
 
 test('enabling SpaceMouse does not change projection; disabling restores perspective', t => {

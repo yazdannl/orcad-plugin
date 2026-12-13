@@ -66,8 +66,17 @@ function EnginePill({ engine, onDetails }) {
     : state === 'idle'
       ? 'OpenSCAD is set up once, when you render your first model. OrcaSlicer then asks whether OrcaCAD may start it: choose Yes once and it will not ask again.'
       : text
+  if (state !== 'failed') {
+    return (
+      <div className={`pill pill-${tone}`} title={title} role="status">
+        <span className="pill-dot" />
+        <span className="pill-text">{text}</span>
+      </div>
+    )
+  }
   return (
-    <button type="button" className={`pill pill-${tone}`} title={title} onClick={onDetails}>
+    <button type="button" className={`pill pill-${tone}`} title={title} onClick={onDetails}
+      aria-label={`OpenSCAD unavailable. ${text}. Show details`}>
       <span className="pill-dot" />
       <span className="pill-text">{text}</span>
     </button>
@@ -102,6 +111,10 @@ export default function App() {
   const [view, setView] = useState({ wireframe: false, edges: saved.edges !== false, grid: saved.grid !== false, measure: false })
   const [cameras, setCameras] = useState(() => savedCameras(saved.cameras))
   const [preview, setPreview] = useState(null)
+  const [renderedCode, setRenderedCode] = useState(null)
+  const [shareError, setShareError] = useState('')
+  const [showAllChips, setShowAllChips] = useState(false)
+  const [confirmReset, setConfirmReset] = useState(false)
   const [pending, setPending] = useState(null)
   const [ops, setOps] = useState({})
   const [error, setError] = useState(null)
@@ -111,6 +124,9 @@ export default function App() {
   const [toasts, setToasts] = useState([])
   const [attrib, setAttrib] = useState(null) // { key, rect } of the card whose credit popover is open
   const viewport = useRef(null)
+  const codeEditorRef = useRef(null)
+  const shareRef = useRef(null)
+  const resetTimer = useRef(null)
   const searchRef = useRef(null)
   const nextId = useRef(1)
   const latestPreview = useRef(0)
@@ -134,6 +150,7 @@ export default function App() {
   const visibleGroups = filterGroups(groups(objectKey), paramQuery)
   const activeName = params ? activePreset(objectKey, params) : null
   const chips = [ALL, FAVORITES, RECENT, ...categories()]
+  const visibleChips = showAllChips ? chips : chips.slice(0, 8)
 
   // The parameters of the selected model, fetched once per object, and its values
   // seeded from the saved settings - keeping only values still valid for it.
@@ -340,6 +357,8 @@ export default function App() {
     if (!bridge.send({ type: 'render', id, purpose: 'preview', quality, ...job })) {
       setPending(null)
       setError({ message: 'Could not reach the plugin. Reopen the OrcaCAD tab and try again.', fields: {} })
+    } else if (mode === 'code') {
+      setRenderedCode(job.code)
     }
   }, [quality, source])
 
@@ -361,6 +380,7 @@ export default function App() {
   }, [code])
 
   const runOperation = (purpose) => {
+    if (Object.values(opsRef.current).some((op) => op.purpose === purpose)) return
     const job = source()
     if (!bridge.available || !job) {
       notify('error', 'Open this page from the OrcaCAD tab in OrcaSlicer to export models.')
@@ -383,7 +403,18 @@ export default function App() {
   const usePreset = (preset) => {
     setParamsByObject((all) => ({ ...all, [objectKey]: applyPreset(objectKey, all[objectKey], preset) }))
   }
-  const resetParams = () => setParamsByObject((all) => ({ ...all, [objectKey]: defaults(objectKey) }))
+  useEffect(() => () => clearTimeout(resetTimer.current), [])
+  const resetParams = () => {
+    if (!confirmReset) {
+      setConfirmReset(true)
+      clearTimeout(resetTimer.current)
+      resetTimer.current = setTimeout(() => setConfirmReset(false), 3000)
+      return
+    }
+    clearTimeout(resetTimer.current)
+    setConfirmReset(false)
+    setParamsByObject((all) => ({ ...all, [objectKey]: defaults(objectKey) }))
+  }
   const resetGroup = (name) => {
     const group = groups(objectKey).find((entry) => entry.name === name)
     if (!group) return
@@ -437,7 +468,7 @@ export default function App() {
   const loadConfig = () => {
     const config = decodeConfig(shareText)
     if (!config || !objectMeta(config.object)) {
-      notify('error', 'That is not a configuration for a model in this version of OrcaCAD.')
+      setShareError('That is not a configuration for a model in this version of OrcaCAD.')
       return
     }
     const key = config.object
@@ -454,22 +485,32 @@ export default function App() {
     notify('success', `Loaded settings for ${objectMeta(key).label}.`)
   }
 
+  useEffect(() => { if (shareOpen) shareRef.current?.focus() }, [shareOpen])
+
   const renderBlocked = Boolean(error?.fields && Object.keys(error.fields).length) && mode === 'library'
-  const exportDisabled = !bridge.available || renderBlocked || (mode === 'library' && !params)
+  const exportBusy = busyOps.some((op) => op.purpose === 'export')
+  const plateBusy = busyOps.some((op) => op.purpose === 'plate')
+  const exportDisabled = !bridge.available || renderBlocked || (mode === 'library' && !params) || exportBusy || plateBusy
+  const dirty = mode === 'code' && renderedCode !== null && code !== renderedCode
+  const barOp = busyOps.find((op) => op.purpose === 'export' || op.purpose === 'plate') || busyOps[0]
   const fitKey = mode === 'library' ? objectKey : 'code'
   const stats = preview?.stats
   const paramLabels = Object.fromEntries((object?.parameters || []).map((p) => [p.variable, p.label]))
 
   return (
     <div className="app">
+      <h1 className="sr-only">OrcaCAD</h1>
+      <a className="skip-link" href="#stage">Skip to preview</a>
+      {mode === 'library' && <a className="skip-link" href="#params-title">Skip to parameters</a>}
+      <a className="skip-link" href="#export-actions">Skip to export</a>
       <header className="topbar">
         <div className="brand">
           <Logo />
           <div className="brand-text"><strong>OrcaCAD</strong><span>Parametric CAD</span></div>
         </div>
-        <div className="segmented mode-switch" role="tablist" aria-label="Workspace">
+        <div className="segmented mode-switch" aria-label="Workspace">
           {[['library', 'Library'], ['code', 'Code']].map(([key, label]) => (
-            <button key={key} type="button" role="tab" aria-selected={mode === key}
+            <button key={key} type="button" aria-pressed={mode === key}
               className={mode === key ? 'is-active' : ''} onClick={() => setMode(key)}>
               <Icon name={key} size={16} /><span>{label}</span>
             </button>
@@ -477,10 +518,17 @@ export default function App() {
         </div>
         <div className="topbar-fill" />
         <EnginePill engine={engine} onDetails={() => engine.error && notify('error', engine.error)} />
-        <div className="topbar-actions">
-          <div className="segmented quality" role="radiogroup" aria-label="Quality">
+        <div className="topbar-actions" id="export-actions" tabIndex={-1}>
+          <div className="segmented quality" role="radiogroup" aria-label="Quality" onKeyDown={(event) => {
+            const keys = qualityKeys()
+            const idx = keys.indexOf(quality)
+            const next = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? keys[(idx + 1) % keys.length]
+              : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? keys[(idx - 1 + keys.length) % keys.length]
+              : event.key === 'Home' ? keys[0] : event.key === 'End' ? keys[keys.length - 1] : null
+            if (next) { event.preventDefault(); setQuality(next); event.currentTarget.querySelector(`[data-quality="${next}"]`)?.focus() }
+          }}>
             {qualityKeys().map((key) => (
-              <button key={key} type="button" role="radio" aria-checked={quality === key} title={QUALITY_HINTS[key]}
+              <button key={key} type="button" role="radio" aria-checked={quality === key} title={QUALITY_HINTS[key]} data-quality={key}
                 className={quality === key ? 'is-active' : ''} onClick={() => setQuality(key)}>{QUALITY_LABELS[key] || key}</button>
             ))}
           </div>
@@ -491,14 +539,14 @@ export default function App() {
                 <option value="3mf">3MF</option>
               </select>
             </div>
-            <button type="button" className="btn" disabled={exportDisabled} onClick={() => runOperation('export')}
+            <button type="button" className="btn" disabled={exportDisabled} aria-label="Export model" aria-busy={exportBusy} onClick={() => runOperation('export')}
               title={`Save a ${format.toUpperCase()} file to the exports folder`}>
-              <Icon name="download" /><span>Export</span>
+              <Icon name="download" /><span>{exportBusy ? 'Exporting…' : 'Export'}</span>
             </button>
           </div>
-          <button type="button" className="btn btn-primary" disabled={exportDisabled} onClick={() => runOperation('plate')}
-            title="Export an STL and load it onto OrcaSlicer's build plate">
-            <Icon name="plate" /><span>Send to plate</span>
+          <button type="button" className="btn btn-primary" disabled={exportDisabled} aria-busy={plateBusy} onClick={() => runOperation('plate')}
+            title={`Send the ${format.toUpperCase()} model to OrcaSlicer's build plate`}>
+            <Icon name="plate" /><span>{plateBusy ? 'Sending…' : 'Send to plate'}</span>
           </button>
         </div>
       </header>
@@ -515,14 +563,19 @@ export default function App() {
                       onChange={(e) => setQuery(e.target.value)} aria-label="Search models" />
                   </label>
                   <div className="category-chips" role="group" aria-label="Filter models by category">
-                    {chips.map((name) => (
+                    {visibleChips.map((name) => (
                       <button key={name} type="button" className={`chip${category === name ? ' is-active' : ''}`}
                         aria-pressed={category === name} onClick={() => setCategory(name)}>
-                        {name === FAVORITES ? '★ Favorites' : name === RECENT ? 'Recent' : name === ALL ? 'All' : name}
+                        {name === FAVORITES ? <><Icon name="star" size={12} /> Favorites</> : name === RECENT ? 'Recent' : name === ALL ? 'All' : name}
                       </button>
                     ))}
+                    {chips.length > 8 && (
+                      <button type="button" className="chip" aria-expanded={showAllChips} onClick={() => setShowAllChips((open) => !open)}>
+                        {showAllChips ? 'Fewer' : 'More'}
+                      </button>
+                    )}
                   </div>
-                  <p className="result-count muted" role="status">{counts.shown} of {counts.total} models</p>
+                  <p className="result-count muted">{counts.shown} of {counts.total} models</p>
                 </div>
                 <div className="object-scroll" role="group" aria-label="Models" tabIndex={0}>
                   <div className="object-list">
@@ -576,32 +629,34 @@ export default function App() {
               <div className="sidebar-block params">
                 <div className="section-head">
                   <div>
-                    <h2>{object?.label || 'No model selected'}</h2>
+                    <h2 id="params-title" tabIndex={-1}>{object?.label || 'No model selected'}</h2>
                     <p className="muted">{object?.description}</p>
                   </div>
                   <div className="head-actions">
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShareOpen((open) => !open)}
-                      aria-expanded={shareOpen} title="Copy or load model settings">
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setShareError(''); setShareOpen((open) => !open) }}
+                      aria-expanded={shareOpen} aria-controls="share-block" title="Copy or load model settings">
                       <Icon name="copy" size={15} /><span>Share</span>
                     </button>
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={resetParams} title="Restore default values"
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={resetParams} title={confirmReset ? 'Click again to restore all default values' : 'Restore default values'}
                       disabled={!ready}>
-                      <Icon name="reset" size={15} /><span>Reset</span>
+                      <Icon name="reset" size={15} /><span>{confirmReset ? 'Sure?' : 'Reset'}</span>
                     </button>
                   </div>
                 </div>
                 {shareOpen && (
-                  <section className="share-block" aria-label="Share configuration">
+                  <section className="share-block" id="share-block" aria-label="Share configuration">
                     <button type="button" className="btn btn-sm" onClick={copyConfig} disabled={!params}>
                       <Icon name="copy" size={14} /><span>Copy this configuration</span>
                     </button>
                     <label htmlFor="share-input" className="muted">Paste a configuration to load its model and settings</label>
-                    <textarea id="share-input" value={shareText} onChange={(event) => setShareText(event.target.value)}
+                    <textarea id="share-input" ref={shareRef} value={shareText} aria-describedby={shareError ? 'share-error' : undefined}
+                      onChange={(event) => { setShareText(event.target.value); if (shareError) setShareError('') }}
                       placeholder="orcad1:…" rows={3} spellCheck={false} />
+                    {shareError && <p id="share-error" className="field-error" role="alert">{shareError}</p>}
                     <div className="share-actions">
                       <button type="button" className="btn btn-primary btn-sm" onClick={loadConfig} disabled={!shareText.trim()}>Load</button>
                       <button type="button" className="btn btn-ghost btn-sm"
-                        onClick={() => { setShareOpen(false); setShareText('') }}>Cancel</button>
+                        onClick={() => { setShareOpen(false); setShareText(''); setShareError('') }}>Cancel</button>
                     </div>
                   </section>
                 )}
@@ -683,11 +738,12 @@ export default function App() {
                   <button type="button" className="btn btn-sm btn-ghost" onClick={() => setPendingExample(null)}>Keep mine</button>
                 </div>
               )}
-              <CodeEditor value={code} onChange={setCode} onRun={requestPreview} errorLine={error?.line} />
+              <CodeEditor ref={codeEditorRef} value={code} onChange={setCode} onRun={requestPreview} errorLine={error?.line} />
               <div className="ai-toggle-row">
                 <p className="code-hint">
-                  <kbd>Ctrl</kbd>+<kbd>Enter</kbd> renders. <code>include &lt;src/…&gt;</code> loads the bundled Gridfinity library.
+                  <kbd>Ctrl</kbd>+<kbd>Enter</kbd> renders. <kbd>Tab</kbd> indents a selection. <code>include &lt;src/…&gt;</code> loads the bundled Gridfinity library.
                 </p>
+                {dirty && <span className="dirty-badge">Edited — not rendered</span>}
                 <button type="button" className="btn btn-sm btn-accent" aria-expanded={aiOpen}
                   aria-controls="ai-panel" onClick={() => setAiOpen((open) => !open)}>
                   <Icon name="sparkles" size={15} /><span>{aiOpen ? 'Hide AI' : 'AI'}</span>
@@ -706,7 +762,7 @@ export default function App() {
             onPointerDown={dragSidebar} onKeyDown={nudgeSidebar} />
         )}
 
-        <section className="stage" aria-label="Preview">
+        <section className="stage" id="stage" tabIndex={-1} aria-label="Preview">
           {preview?.mesh ? (
             <Viewport ref={viewport} mesh={preview.mesh} fitKey={fitKey} camera={cameras[fitKey]}
               wireframe={view.wireframe} edges={view.edges} grid={view.grid} measure={view.measure}
@@ -716,10 +772,10 @@ export default function App() {
           <div className="stage-toolbar glass" role="toolbar" aria-label="View">
             {VIEW_BUTTONS.map(([key, label]) => (
               <button key={key} type="button" className="icon-btn" title={`${label} view`} aria-label={`${label} view`}
-                onClick={() => viewport.current?.setView(key)}><Icon name={key} /></button>
+                onClick={() => viewport.current?.setView(key)}><Icon name={key} /><span className="tb-label">{label}</span></button>
             ))}
             <button type="button" className="icon-btn" title="Fit model" aria-label="Fit model" onClick={() => viewport.current?.fit()}>
-              <Icon name="fit" />
+              <Icon name="fit" /><span className="tb-label">Fit</span>
             </button>
             <span className="toolbar-sep" />
             <button type="button" className="icon-btn" title="Save a PNG snapshot" aria-label="Save a PNG snapshot"
@@ -745,10 +801,14 @@ export default function App() {
           )}
 
           {(pending || busyOps.length > 0) && (
-            <div className="stage-progress" role="status">
-              <div className="progress-bar"><span style={pending?.progress ? { width: `${pending.progress * 100}%` } : undefined}
-                className={pending?.progress ? '' : 'is-indeterminate'} /></div>
-              <span className="progress-text glass">{pending?.message || busyOps[0]?.message}</span>
+            <div className="stage-progress">
+              <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100}
+                {...(pending?.progress !== undefined ? { 'aria-valuenow': Math.round(pending.progress * 100) } : {})}
+                aria-label={barOp?.message || pending?.message}>
+                <span style={pending?.progress !== undefined ? { width: `${pending.progress * 100}%` } : undefined}
+                  className={pending?.progress !== undefined ? '' : 'is-indeterminate'} />
+              </div>
+              <span className="progress-text glass">{barOp?.message || pending?.message}</span>
             </div>
           )}
 
@@ -758,6 +818,11 @@ export default function App() {
               <div>
                 <strong>{preview ? 'Render failed, showing the last good model' : 'Render failed'}</strong>
                 <p>{error.message}</p>
+                {mode === 'code' && error.line && (
+                  <button type="button" className="btn btn-sm" onClick={() => codeEditorRef.current?.goToLine(error.line)}>
+                    Go to line {error.line}
+                  </button>
+                )}
               </div>
               <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => setError(null)}><Icon name="close" size={16} /></button>
             </div>

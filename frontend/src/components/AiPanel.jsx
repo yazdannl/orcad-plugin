@@ -3,6 +3,34 @@ import { createPortal } from 'react-dom'
 import { Icon } from './Icons.jsx'
 const THINKING_LEVELS = ['off', 'low', 'medium', 'high']
 
+// Focus management for portal dialogs/popovers: focus the first control on
+// open, trap Tab inside, Escape runs the cancel action, and focus returns
+// to the opener on unmount.
+function useDialogFocus(ref, onEscape) {
+  const escapeRef = useRef(onEscape)
+  escapeRef.current = onEscape
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return undefined
+    const previouslyFocused = document.activeElement
+    const focusable = () => [...el.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]')]
+      .filter((node) => node.offsetParent !== null)
+    focusable()[0]?.focus()
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape' && escapeRef.current) { event.preventDefault(); escapeRef.current(); return }
+      if (event.key !== 'Tab') return
+      const items = focusable()
+      if (!items.length) return
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+    }
+    el.addEventListener('keydown', onKeyDown)
+    return () => { el.removeEventListener('keydown', onKeyDown); previouslyFocused?.focus?.() }
+  }, [ref])
+}
+
 function configFrom(status) {
   const config = status?.config || {}
   const models = Array.isArray(status?.models) ? status.models : []
@@ -45,9 +73,11 @@ function AuthPromptDialog({ prompt, notices, onSubmit, onCancel }) {
   const [selected, setSelected] = useState(prompt.options?.[0]?.id || '')
   const select = prompt.type === 'select'
   const secret = prompt.type === 'secret'
+  const dialogRef = useRef(null)
+  useDialogFocus(dialogRef, onCancel)
   return createPortal(
     <div className="ai-modal-scrim" role="presentation">
-      <section className="ai-modal" role="dialog" aria-modal="true" aria-labelledby="ai-auth-title">
+      <section ref={dialogRef} className="ai-modal" role="dialog" aria-modal="true" aria-labelledby="ai-auth-title">
         <h3 id="ai-auth-title">Provider sign-in</h3>
         {notices.map((notice, index) => <AuthNotice key={`${notice.type}-${index}`} event={notice} />)}
         <p className="ai-modal-copy">{prompt.message}</p>
@@ -68,7 +98,22 @@ function AuthPromptDialog({ prompt, notices, onSubmit, onCancel }) {
     </div>, document.body)
 }
 
+function AuthWaitDialog({ notices, onCancel }) {
+  const dialogRef = useRef(null)
+  useDialogFocus(dialogRef, onCancel)
+  return createPortal(<div className="ai-modal-scrim" role="presentation">
+    <section ref={dialogRef} className="ai-modal" role="dialog" aria-modal="true" aria-labelledby="ai-auth-wait-title">
+      <h3 id="ai-auth-wait-title">Provider sign-in</h3>
+      {notices.map((event, index) => <AuthNotice key={`${event.type}-${index}`} event={event} />)}
+      <p className="ai-modal-copy">Waiting for provider…</p>
+      <div className="ai-modal-actions"><button type="button" className="btn btn-sm" onClick={onCancel}>Cancel</button></div>
+    </section>
+  </div>, document.body)
+}
+
 function CustomProviderDialog({ provider, result, detection, sendMessage, dispatch, onClose }) {
+  const dialogRef = useRef(null)
+  useDialogFocus(dialogRef, onClose)
   const [form, setForm] = useState(() => ({
     id: provider?.id || '', name: provider?.name || '', baseUrl: provider?.baseUrl || '',
     api: provider?.api || 'openai-completions', models: (provider?.models || []).map((model) => model.id).join('\n'),
@@ -129,7 +174,7 @@ function CustomProviderDialog({ provider, result, detection, sendMessage, dispat
 
   return createPortal(
     <div className="ai-modal-scrim" role="presentation">
-      <section className="ai-modal ai-custom-modal" role="dialog" aria-modal="true" aria-labelledby="ai-custom-title">
+      <section ref={dialogRef} className="ai-modal ai-custom-modal" role="dialog" aria-modal="true" aria-labelledby="ai-custom-title">
         <h3 id="ai-custom-title">{form.id ? 'Edit custom endpoint' : 'Add custom endpoint'}</h3>
         <label className="ai-field"><span>Name</span><input value={form.name} maxLength={80} onChange={(event) => update({ name: event.target.value })} /></label>
         <label className="ai-field"><span>API base URL</span><input value={form.baseUrl} placeholder="http://localhost:11434/v1"
@@ -252,6 +297,25 @@ function Settings({ status, configChoice, onConfigChoice, sendMessage, state, di
     sendMessage({ type: 'ai_auth_response', id: authPrompt.id, value })
     dispatch({ type: 'clear-auth-prompt' })
   }
+  useEffect(() => {
+    if (!settingsOpen) return undefined
+    const onPointerDown = (event) => {
+      const details = settingsAnchor.current?.closest('details')
+      if (details && !details.contains(event.target) && !event.target.closest?.('.ai-settings-popover')) details.open = false
+    }
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape') return
+      const details = settingsAnchor.current?.closest('details')
+      if (details?.open) { details.open = false; settingsAnchor.current?.focus() }
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [settingsOpen])
+
   const cancelAuth = () => {
     if (authPrompt) sendMessage({ type: 'ai_auth_response', id: authPrompt.id, cancelled: true })
     sendMessage({ type: 'ai_auth_cancel' })
@@ -338,14 +402,7 @@ function Settings({ status, configChoice, onConfigChoice, sendMessage, state, di
             {notice && <p className="ai-settings-notice" role="status" aria-live="polite">{notice}</p>}
           </div>
       </div>, document.body)}
-      {status?.auth_busy && !authPrompt && createPortal(<div className="ai-modal-scrim" role="presentation">
-        <section className="ai-modal" role="dialog" aria-modal="true" aria-labelledby="ai-auth-wait-title">
-          <h3 id="ai-auth-wait-title">Provider sign-in</h3>
-          {authNotices.map((event, index) => <AuthNotice key={`${event.type}-${index}`} event={event} />)}
-          <p className="ai-modal-copy">Waiting for provider…</p>
-          <div className="ai-modal-actions"><button type="button" className="btn btn-sm" onClick={cancelAuth}>Cancel</button></div>
-        </section>
-      </div>, document.body)}
+      {status?.auth_busy && !authPrompt && <AuthWaitDialog notices={authNotices} onCancel={cancelAuth} />}
       {authPrompt && <AuthPromptDialog key={authPrompt.id} prompt={authPrompt.prompt} notices={authNotices}
         onSubmit={submitAuth} onCancel={cancelAuth} />}
       {custom !== undefined && <CustomProviderDialog provider={custom} result={customResult} detection={detection}
@@ -364,7 +421,8 @@ export function AiPanel({ state, dispatch, code, configChoice, onConfigChoice, o
   const ready = setupState === 'ready'
 
   useEffect(() => {
-    if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight
+    const el = transcript.current
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 90) el.scrollTop = el.scrollHeight
   }, [state.messages])
 
   const sendPrompt = () => {
@@ -423,8 +481,8 @@ export function AiPanel({ state, dispatch, code, configChoice, onConfigChoice, o
         </div>
       )}
 
-      <div className="ai-transcript" ref={transcript} role="log" aria-label="AI conversation" aria-live="off">
-        {!state.messages.length && <p className="ai-empty">Describe a model or ask for a change to your OpenSCAD code.</p>}
+      <div className={`ai-transcript${state.messages.length ? '' : ' is-empty'}`} ref={transcript} role="log" aria-label="AI conversation" aria-live="off">
+        {!state.messages.length && <p className="ai-empty">{ready ? 'Describe a model or ask for a change to your OpenSCAD code.' : 'Set up pi above, then describe a model or ask for a change.'}</p>}
         {state.messages.map((message, index) => (
           <article key={`${message.role}-${message.id || message.callId || index}`} className={`ai-message ai-message-${message.role}`}>
             {message.role === 'user' && <><strong>You</strong><p><MessageText>{message.text}</MessageText></p></>}
@@ -441,7 +499,7 @@ export function AiPanel({ state, dispatch, code, configChoice, onConfigChoice, o
         ))}
       </div>
       <div className="ai-live-status" role="status" aria-live="polite">
-        {busy ? 'AI is working…' : ready ? 'AI is ready.' : setupState === 'error' ? 'AI setup needs attention.' : ''}
+        {busy ? 'AI is working…' : state.changed ? 'AI updated your code — review it before rendering.' : ready ? 'AI is ready.' : setupState === 'error' ? 'AI setup needs attention.' : ''}
       </div>
       <form className="ai-prompt" onSubmit={(event) => { event.preventDefault(); sendPrompt() }}>
         <label className="sr-only" htmlFor="ai-prompt-input">Message the AI assistant</label>
@@ -451,7 +509,7 @@ export function AiPanel({ state, dispatch, code, configChoice, onConfigChoice, o
           }} disabled={!ready || busy} />
         <button type="submit" className="btn btn-sm btn-primary" disabled={!ready || busy || !prompt.trim()}>Send</button>
       </form>
-      <p className="ai-footnote">AI-generated code can be unsafe. Review it before rendering.</p>
+      <p className="ai-footnote">{ready ? 'AI-generated code can be unsafe. Review it before rendering.' : 'Set up pi above to enable prompts. AI-generated code can be unsafe — review it before rendering.'}</p>
     </section>
   )
 }
