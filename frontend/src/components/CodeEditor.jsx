@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from 'react'
 import { EditorState } from '@codemirror/state'
-import { defaultKeymap, history, historyKeymap, indentMore, outdentMore } from '@codemirror/commands'
+import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@codemirror/commands'
 import { bracketMatching, indentUnit } from '@codemirror/language'
 import { EditorView, drawSelection, highlightActiveLine, keymap } from '@codemirror/view'
 import { widenNativeSelectAll } from '../editorSelection.js'
@@ -69,7 +69,7 @@ export const CodeEditor = forwardRef(function CodeEditor({ value, onChange, onRu
             } },
             { key: 'Shift-Tab', run: (editorView) => {
               if (editorView.state.selection.main.empty && !selectionSpansLines(editorView)) return false
-              return outdentMore(editorView)
+              return indentLess(editorView)
             } },
             // Keep any Tab binding out of the defaults too, so the bare-cursor
             // focus-out above cannot be overridden by a later keymap entry.
