@@ -540,3 +540,14 @@ The compiled frontend includes third-party React, React DOM, Three.js,
 and related build material under their own licenses. Their
 notices are kept separate in THIRD_PARTY_NOTICES; the AGPL-3.0-only statement
 above does not relicense those components.
+
+Optional SpaceMouse navigation
+------------------------------
+SpaceMouse support uses the separately installed Python package hidapi
+(cython-hidapi), tested with version 0.15.0. No HID library or 3Dconnexion
+driver is vendored or embedded by OrcaCAD. See THIRD_PARTY_NOTICES.
+
+The camera-axis mapping was informed by OrcaSlicer's native 3D mouse
+navigation (Mouse3DController.cpp and Camera.cpp, OrcaSlicer 2.5.3).
+Credit to the OrcaSlicer project and its upstream contributors:
+https://github.com/OrcaSlicer/OrcaSlicer.
