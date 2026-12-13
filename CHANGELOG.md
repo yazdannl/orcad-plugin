@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.32 — UI and UX polish (2026-12-13)
+
+- **Fixed the light-mode code editor.** The syntax palette was hardcoded for dark backgrounds and nearly illegible on the light theme; it is now theme-paired, as are the focus, danger and accent text colors, so keyboard focus and error text stay readable in both themes. Primary buttons, tabs and badges also use a darkened gradient that passes text contrast in both themes.
+
+- **The viewport is keyboard-operable.** Focus the preview and use arrow keys to orbit, `+`/`-` to zoom and `0` to fit, with a fading hint chip for pointer users. The gear menu panel is now fully theme-aware with proper popover behavior (Escape and outside-click close, focus return), and SpaceMouse state is visible on the gear itself.
+
+- **Clearer feedback for renders and edits.** Export and Send to plate show busy state and cannot be double-submitted; the progress bar exposes real progress semantics; Code mode shows an "Edited — not rendered" badge and render errors offer a "Go to line" button; Reset now asks for confirmation instead of wiping tuned parameters on one click.
+
+- **Faster library-to-parameters flow.** The sidebar keeps the parameter panel reachable without nested-scroll hunting, category filters collapse behind a "More" expander, and viewport toolbar buttons gained visible labels on wide layouts. Number fields validate on commit instead of per keystroke (no more silent resets), hints are real buttons, and segmented controls support arrow keys.
+
+- **Responsive and accessibility fixes.** Phone layouts keep accessible names on icon-only controls, the stage toolbar scrolls instead of orphan-wrapping, touch targets grow at tablet/phone widths, Code mode stacks editor-first on small screens, infinite animations and camera damping respect reduced-motion preferences, and AI dialogs manage focus (trap, Escape, return) with an honest not-set-up state.
+
 ## 0.9.31 — Optional SpaceMouse navigation (2026-12-13)
 
 - **Optional 3Dconnexion SpaceMouse support.** Six-axis navigation (pan, zoom, tilt, roll and rotate at the same time) with adjustable sensitivity and per-axis inversion, disabled by default and enabled from the viewport's gear menu. It uses the optional `hidapi` Python package; no HID binaries are bundled and no new mandatory dependencies are required, so regular mouse navigation works exactly as before when SpaceMouse is off or `hidapi` is unavailable.
