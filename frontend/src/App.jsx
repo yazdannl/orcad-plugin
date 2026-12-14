@@ -6,11 +6,12 @@ import { loadSettings, saveSettings } from './storage.js'
 import { rememberKey, savedKeys, toggleKey } from './library.js'
 import { decodeConfig, encodeConfig } from './share.js'
 import { savedCameras } from './camera.js'
-import { SIDEBAR_MAX, SIDEBAR_MIN, clampSidebarWidth } from './sidebar.js'
+import { SIDEBAR_MAX, SIDEBAR_MIN, VARS_MIN, clampSidebarWidth, clampVarsWidth, resizeVars } from './sidebar.js'
 import { decodeMesh, meshStats } from './mesh.js'
 import { DEFAULT_EXAMPLE, EXAMPLES } from './examples.js'
 import { copyText } from './clipboard.js'
-import { MAX_TABS, closeTab, openTab, renameTab, savedTabs, setTabCode } from './tabs.js'
+import { MAX_TABS, closeTab, openTab, renameTab, replaceTabCode, savedTabs, setTabCode, setTabVar } from './tabs.js'
+import { activeOverrides, overrideBlame, parseVariables, withOverrides } from './variables.js'
 import * as fmt from './format.js'
 import { viewportRuntime } from './viewport.js'
 import { Thumb } from './components/Thumb.jsx'
@@ -19,6 +20,7 @@ import { ParamField } from './components/ParamField.jsx'
 import { CodeEditor } from './components/CodeEditor.jsx'
 import { CodeTabs } from './components/CodeTabs.jsx'
 import { AiPanel } from './components/AiPanel.jsx'
+import { VariablesPanel } from './components/VariablesPanel.jsx'
 import { Icon, Logo } from './components/Icons.jsx'
 
 const QUALITY_LABELS = { draft: 'Draft', balanced: 'Balanced', final: 'Fine' }
@@ -50,8 +52,14 @@ function exportName(key, params) {
   return `${label} ${params.gridx}x${params.gridy}${params.gridz !== undefined ? `x${params.gridz}` : ''}`
 }
 
-function fieldErrors(message) {
-  return Object.fromEntries((message.fields || []).map((field) => [field, message.error]))
+// The fields to show an error on. For code, `blame` holds the variables and
+// values the render was sent with: an error on a line holding one of those
+// values belongs to that variable's field, and then not to a code line.
+function renderError(message, blame) {
+  if (message.ok) return { message: 'The preview mesh could not be decoded.', fields: {}, line: message.line }
+  const { fields, line } = blame ? overrideBlame(blame.variables, blame.vars, message.line)
+    : { fields: message.fields || [], line: message.line }
+  return { message: message.error, fields: Object.fromEntries(fields.map((field) => [field, message.error])), line }
 }
 
 function EnginePill({ engine, onDetails }) {
@@ -110,6 +118,8 @@ export default function App() {
   const { tabs, activeId: activeTabId } = tabState
   const activeTab = tabs.find((tab) => tab.id === activeTabId) || tabs[0]
   const code = activeTab.code
+  const codeVariables = useMemo(() => parseVariables(code).variables, [code])
+  const overrides = useMemo(() => activeOverrides(codeVariables, activeTab.vars), [codeVariables, activeTab.vars])
   const [aiState, dispatchAI] = useReducer(aiReducer, initialAIState)
   // The bridge listener is set up once, so it reads the current tabs and AI run through refs.
   const tabsRef = useRef(tabState)
@@ -117,6 +127,8 @@ export default function App() {
   tabsRef.current = tabState
   aiRef.current = aiState
   const [aiOpen, setAiOpen] = useState(saved.aiOpen !== false)
+  const [varsOpen, setVarsOpen] = useState(saved.varsOpen !== false)
+  const [varsWidth, setVarsWidth] = useState(() => clampVarsWidth(saved.varsWidth, NaN))
   const [aiConfigChoice, setAiConfigChoice] = useState(saved.aiConfig || null)
   const [autoRender, setAutoRender] = useState(saved.autoRender === true)
   const [pendingExample, setPendingExample] = useState(null)
@@ -139,11 +151,12 @@ export default function App() {
   const codeEditorRef = useRef(null)
   const shareRef = useRef(null)
   const shareButtonRef = useRef(null)
-  const previewCode = useRef(null) // { id, tabId, code } of the last code preview sent
+  const previewCode = useRef(null) // { id, tabId, code } of the last code preview sent (the editor text, before overrides)
   const resetTimer = useRef(null)
   const searchRef = useRef(null)
   const nextId = useRef(1)
   const latestPreview = useRef(0)
+  const previewBlame = useRef(null)
   const opsRef = useRef({})
 
   const object = objectKey ? objectMeta(objectKey) : null
@@ -266,7 +279,7 @@ export default function App() {
         // exact code that render was sent with.
         if (previewCode.current?.id === msg.id) setRenderedCode({ tabId: previewCode.current.tabId, code: previewCode.current.code })
       } else {
-        setError({ message: msg.ok ? 'The preview mesh could not be decoded.' : msg.error, fields: fieldErrors(msg), line: msg.line })
+        setError(renderError(msg, previewBlame.current))
         if (String(msg.error_code).startsWith('openscad_')) setEngine({ state: 'failed', error: msg.error })
       }
     } else if (msg.type === 'result') {
@@ -293,7 +306,9 @@ export default function App() {
       const runTab = msg.id === run.activeId ? run.tabId : null
       if (msg.type === 'ai_code') dispatchAI({ type: 'code', id: msg.id, code: msg.code })
       else dispatchAI({ type: 'done', id: msg.id, ok: msg.ok, error: msg.error, code: msg.code })
-      if (runTab && typeof msg.code === 'string') setTabState((s) => ({ ...s, tabs: setTabCode(s.tabs, runTab, msg.code) }))
+      // The finished run replaces the code, so overrides for variables it removed go.
+      const update = msg.type === 'ai_done' && msg.ok ? replaceTabCode : setTabCode
+      if (runTab && typeof msg.code === 'string') setTabState((s) => ({ ...s, tabs: update(s.tabs, runTab, msg.code) }))
       if (msg.type === 'ai_done' && msg.ok && runTab === tabsRef.current.activeId) setRenderTick((n) => n + 1)
     } else if (msg.type === 'ai_auth_prompt') {
       dispatchAI({ type: 'auth-prompt', id: msg.id, prompt: msg.prompt })
@@ -325,8 +340,8 @@ export default function App() {
   // ---- persistence --------------------------------------------------------
   useEffect(() => {
     // `code` (the active tab) is still written so an older OrcaCAD finds something to open.
-    saveSettings({ mode, objectKey, params: paramsByObject, quality, format, tabs, activeTab: activeTabId, code, autoRender, edges: view.edges, grid: view.grid, aiOpen, aiConfig: aiConfigChoice, sidebarWidth, favorites, recent, cameras })
-  }, [mode, objectKey, paramsByObject, quality, format, tabs, activeTabId, code, autoRender, view.edges, view.grid, aiOpen, aiConfigChoice, sidebarWidth, favorites, recent, cameras])
+    saveSettings({ mode, objectKey, params: paramsByObject, quality, format, tabs, activeTab: activeTabId, code, autoRender, edges: view.edges, grid: view.grid, aiOpen, varsOpen, varsWidth, aiConfig: aiConfigChoice, sidebarWidth, favorites, recent, cameras })
+  }, [mode, objectKey, paramsByObject, quality, format, tabs, activeTabId, code, autoRender, view.edges, view.grid, aiOpen, varsOpen, varsWidth, aiConfigChoice, sidebarWidth, favorites, recent, cameras])
 
   // ---- resizable sidebar ---------------------------------------------------
   const dragSidebar = useCallback((event) => {
@@ -361,16 +376,53 @@ export default function App() {
     setSidebarWidth(clampSidebarWidth(next, globalThis.innerWidth))
   }, [sidebarWidth])
 
+  // ---- resizable Variables drawer ---------------------------------------------
+  // Its handle is on the drawer's left edge, so moving left makes it wider.
+  const stageRef = useRef(null)
+  const stageWidth = () => stageRef.current?.clientWidth
+  const dragVars = useCallback((event) => {
+    if (event.button !== undefined && event.button !== 0) return
+    event.preventDefault()
+    const handle = event.currentTarget
+    const startX = event.clientX
+    const startWidth = varsWidth
+    const move = (moveEvent) => setVarsWidth(resizeVars(startWidth, startX - moveEvent.clientX, stageWidth()))
+    const stop = () => {
+      handle.removeEventListener('pointermove', move)
+      handle.removeEventListener('pointerup', stop)
+      handle.removeEventListener('pointercancel', stop)
+    }
+    try {
+      handle.setPointerCapture?.(event.pointerId)
+    } catch {
+      // a pointer that is already gone still drags
+    }
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', stop)
+    handle.addEventListener('pointercancel', stop)
+  }, [varsWidth])
+
+  const nudgeVars = useCallback((event) => {
+    const step = event.shiftKey ? 64 : 16
+    const delta = event.key === 'ArrowLeft' ? step : event.key === 'ArrowRight' ? -step
+      : event.key === 'Home' ? -Number.MAX_SAFE_INTEGER : event.key === 'End' ? Number.MAX_SAFE_INTEGER : null
+    if (delta === null) return
+    event.preventDefault()
+    setVarsWidth(resizeVars(varsWidth, delta, stageWidth()))
+  }, [varsWidth])
+
   // ---- rendering ------------------------------------------------------------
   const source = useCallback(() => (mode === 'library'
     ? (params ? { object: objectKey, params, name: exportName(objectKey, params) } : null)
-    : { code, name: activeTab.name }), [mode, objectKey, params, code, activeTab.name])
+    : { code: withOverrides(code, codeVariables, overrides, { keepLines: true }), name: activeTab.name }),
+  [mode, objectKey, params, code, codeVariables, overrides, activeTab.name])
 
   const requestPreview = useCallback(() => {
     const job = source()
     if (!bridge.available || !job) return
     const id = nextId.current++
     latestPreview.current = id
+    previewBlame.current = mode === 'code' ? { variables: codeVariables, vars: overrides } : null
     setPending({ id, message: 'Rendering…' })
     // The 3D viewer is only needed once something is being rendered, so it loads
     // while OpenSCAD runs instead of holding up the page.
@@ -379,9 +431,9 @@ export default function App() {
       setPending(null)
       setError({ message: 'Could not reach the plugin. Reopen the OrcaCAD tab and try again.', fields: {} })
     } else {
-      previewCode.current = mode === 'code' ? { id, tabId: activeTab.id, code: job.code } : null
+      previewCode.current = mode === 'code' ? { id, tabId: activeTab.id, code } : null
     }
-  }, [quality, source, activeTab.id])
+  }, [quality, source, mode, codeVariables, overrides, activeTab.id, code])
 
   // These effects are keyed on the render inputs on purpose (not on requestPreview's identity).
   useEffect(() => {
@@ -399,6 +451,20 @@ export default function App() {
     const timer = setTimeout(requestPreview, AUTO_RENDER_DELAY)
     return () => clearTimeout(timer)
   }, [code])
+
+  // Changing a variable is a deliberate edit, so it renders even with Auto off.
+  // Keyed on the stored values, so editing the code (or switching tabs) alone
+  // does not count, even when an edit hides or reveals an overridden variable.
+  const overridesKey = `${activeTab.id}:${JSON.stringify(activeTab.vars)}`
+  const lastOverrides = useRef(overridesKey)
+  useEffect(() => {
+    if (lastOverrides.current === overridesKey) return undefined
+    const sameTab = lastOverrides.current.split(':')[0] === activeTab.id
+    lastOverrides.current = overridesKey
+    if (!sameTab || mode !== 'code') return undefined
+    const timer = setTimeout(requestPreview, AUTO_RENDER_DELAY)
+    return () => clearTimeout(timer)
+  }, [overridesKey])
 
   const runOperation = (purpose) => {
     if (Object.values(opsRef.current).some((op) => op.purpose === purpose)) return
@@ -449,7 +515,16 @@ export default function App() {
   const [renderTick, setRenderTick] = useState(0)
   useEffect(() => { if (renderTick) requestPreview() }, [renderTick])
   // ---- tabs -----------------------------------------------------------------
-  const setActiveCode = (next) => setTabState((s) => ({ ...s, tabs: setTabCode(s.tabs, activeTab.id, next) }))
+  // A paste over the whole file drops overrides for variables it no longer has;
+  // typing never does.
+  const setActiveCode = (next, { replaced = false } = {}) => setTabState((s) => ({
+    ...s, tabs: (replaced ? replaceTabCode : setTabCode)(s.tabs, activeTab.id, next),
+  }))
+  const setVariable = (name, value) => setTabState((s) => ({ ...s, tabs: setTabVar(s.tabs, activeTab.id, name, value) }))
+  const copyWithValues = async () => {
+    const copied = await copyText(withOverrides(code, codeVariables, overrides))
+    notify(copied ? 'success' : 'error', copied ? 'Copied the code with your values.' : 'Could not access the clipboard.')
+  }
   const [pendingClose, setPendingClose] = useState(null)
   const disposable = (text) => !text.trim() || Object.values(EXAMPLES).some((example) => example.code === text)
   const selectTab = (id) => {
@@ -485,7 +560,7 @@ export default function App() {
     const id = aiState.tabId
     if (!id || !tabs.some((tab) => tab.id === id)) return false
     if (id !== activeTabId) setError(null)
-    setTabState((s) => ({ tabs: setTabCode(s.tabs, id, before), activeId: id }))
+    setTabState((s) => ({ tabs: replaceTabCode(s.tabs, id, before), activeId: id }))
     return true
   }
   const requestClose = (id) => {
@@ -496,7 +571,7 @@ export default function App() {
   }
   const loadExample = (key) => {
     const example = EXAMPLES[key]
-    setTabState((s) => ({ ...s, tabs: renameTab(setTabCode(s.tabs, s.activeId, example.code), s.activeId, example.label) }))
+    setTabState((s) => ({ ...s, tabs: renameTab(replaceTabCode(s.tabs, s.activeId, example.code), s.activeId, example.label) }))
     setPendingExample(null)
     setRenderTick((n) => n + 1) // render once the new code has landed
   }
@@ -559,6 +634,7 @@ export default function App() {
 
   useEffect(() => { if (shareOpen) shareRef.current?.focus() }, [shareOpen])
 
+  const showVars = mode === 'code' && varsOpen
   const renderBlocked = Boolean(error?.fields && Object.keys(error.fields).length) && mode === 'library'
   const exportBusy = busyOps.some((op) => op.purpose === 'export')
   const plateBusy = busyOps.some((op) => op.purpose === 'plate')
@@ -849,81 +925,102 @@ export default function App() {
             onPointerDown={dragSidebar} onKeyDown={nudgeSidebar} />
         )}
 
-        <section className="stage" id="stage" tabIndex={-1} aria-label="Preview">
-          {preview?.mesh ? (
-            <Viewport ref={viewport} mesh={preview.mesh} fitKey={fitKey} camera={cameras[fitKey]}
-              wireframe={view.wireframe} edges={view.edges} grid={view.grid} measure={view.measure}
-              onCamera={(pose) => setCameras((all) => ({ ...all, [fitKey]: pose }))}
-              dimmed={Boolean(error)} />
-          ) : null}
-          <div className="stage-toolbar glass" role="toolbar" aria-label="View">
-            {VIEW_BUTTONS.map(([key, label]) => (
-              <button key={key} type="button" className="icon-btn" title={`${label} view`} aria-label={`${label} view`}
-                onClick={() => viewport.current?.setView(key)}><Icon name={key} /><span className="tb-label">{label}</span></button>
-            ))}
-            <button type="button" className="icon-btn" title="Fit model" aria-label="Fit model" onClick={() => viewport.current?.fit()}>
-              <Icon name="fit" /><span className="tb-label">Fit</span>
-            </button>
-            <span className="toolbar-sep" />
-            <button type="button" className="icon-btn" title="Save a PNG snapshot" aria-label="Save a PNG snapshot"
-              onClick={saveSnapshot}><Icon name="camera" /></button>
-            <button type="button" className={`icon-btn${view.measure ? ' is-on' : ''}`} title="Measure two points on the model"
-              aria-label="Measure two points on the model" aria-pressed={view.measure}
-              onClick={() => setView((v) => ({ ...v, measure: !v.measure }))}><Icon name="ruler" /></button>
-            <span className="toolbar-sep" />
-            {[['wireframe', 'Wireframe'], ['edges', 'Edges'], ['grid', 'Build plate grid']].map(([key, label]) => (
-              <button key={key} type="button" className={`icon-btn${view[key] ? ' is-on' : ''}`} title={label}
-                aria-label={label} aria-pressed={view[key]} onClick={() => setView((v) => ({ ...v, [key]: !v[key] }))}>
-                <Icon name={key} />
+        <section ref={stageRef} className={`stage${showVars ? ' has-vars' : ''}`} id="stage" tabIndex={-1} aria-label="Preview"
+          style={showVars ? { '--vars-w': `${varsWidth}px` } : undefined}>
+          <div className="stage-view">
+            {preview?.mesh ? (
+              <Viewport ref={viewport} mesh={preview.mesh} fitKey={fitKey} camera={cameras[fitKey]}
+                wireframe={view.wireframe} edges={view.edges} grid={view.grid} measure={view.measure}
+                onCamera={(pose) => setCameras((all) => ({ ...all, [fitKey]: pose }))}
+                dimmed={Boolean(error)} />
+            ) : null}
+            <div className="stage-toolbar glass" role="toolbar" aria-label="View">
+              {VIEW_BUTTONS.map(([key, label]) => (
+                <button key={key} type="button" className="icon-btn" title={`${label} view`} aria-label={`${label} view`}
+                  onClick={() => viewport.current?.setView(key)}><Icon name={key} /><span className="tb-label">{label}</span></button>
+              ))}
+              <button type="button" className="icon-btn" title="Fit model" aria-label="Fit model" onClick={() => viewport.current?.fit()}>
+                <Icon name="fit" /><span className="tb-label">Fit</span>
               </button>
-            ))}
-          </div>
-
-          {stats && (
-            <div className="stage-stats glass">
-              <span><b>{fmt.dimensions(stats.size)}</b></span>
-              <span>{fmt.count(stats.triangles)} triangles</span>
-              {preview.duration !== undefined && <span>{preview.cached ? 'cached' : fmt.seconds(preview.duration)}</span>}
-            </div>
-          )}
-
-          {(pending || busyOps.length > 0) && (
-            <div className="stage-progress">
-              <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100}
-                {...(pending?.progress !== undefined ? { 'aria-valuenow': Math.max(0, Math.min(100, Math.round(pending.progress * 100))) } : {})}
-                aria-label={pending?.progress !== undefined ? pending?.message || barOp?.message : barOp?.message || pending?.message}>
-                <span style={pending?.progress !== undefined ? { width: `${pending.progress * 100}%` } : undefined}
-                  className={pending?.progress !== undefined ? '' : 'is-indeterminate'} />
-              </div>
-              <span className="progress-text glass">{barOp?.message || pending?.message}</span>
-            </div>
-          )}
-
-          {error && (
-            <div className="stage-error glass" role="alert">
-              <Icon name="alert" />
-              <div>
-                <strong>{preview ? 'Render failed, showing the last good model' : 'Render failed'}</strong>
-                <p>{error.message}</p>
-                {mode === 'code' && error.line && (
-                  <button type="button" className="btn btn-sm" onClick={() => codeEditorRef.current?.goToLine(error.line)}>
-                    Go to line {error.line}
-                  </button>
-                )}
-              </div>
-              <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => setError(null)}><Icon name="close" size={16} /></button>
-            </div>
-          )}
-
-          {!preview && !pending && !error && (
-            <div className="stage-empty">
-              <div className="empty-art"><Icon name="cube" size={44} /></div>
-              {bridge.available ? <p>Adjust a parameter or press Render to build a model.</p> : (
+              <span className="toolbar-sep" />
+              <button type="button" className="icon-btn" title="Save a PNG snapshot" aria-label="Save a PNG snapshot"
+                onClick={saveSnapshot}><Icon name="camera" /></button>
+              <button type="button" className={`icon-btn${view.measure ? ' is-on' : ''}`} title="Measure two points on the model"
+                aria-label="Measure two points on the model" aria-pressed={view.measure}
+                onClick={() => setView((v) => ({ ...v, measure: !v.measure }))}><Icon name="ruler" /></button>
+              <span className="toolbar-sep" />
+              {[['wireframe', 'Wireframe'], ['edges', 'Edges'], ['grid', 'Build plate grid']].map(([key, label]) => (
+                <button key={key} type="button" className={`icon-btn${view[key] ? ' is-on' : ''}`} title={label}
+                  aria-label={label} aria-pressed={view[key]} onClick={() => setView((v) => ({ ...v, [key]: !v[key] }))}>
+                  <Icon name={key} />
+                </button>
+              ))}
+              {mode === 'code' && (
                 <>
-                  <h3>Not connected to OrcaSlicer</h3>
-                  <p>Open the <b>OrcaCAD</b> tab inside OrcaSlicer to render and export models.</p>
+                  <span className="toolbar-sep" />
+                  <button type="button" className={`icon-btn${varsOpen ? ' is-on' : ''}`} title="Variables"
+                    aria-label="Variables" aria-expanded={varsOpen} aria-controls="vars-panel"
+                    onClick={() => setVarsOpen((open) => !open)}><Icon name="sliders" /></button>
                 </>
               )}
+            </div>
+
+            {stats && (
+              <div className="stage-stats glass">
+                <span><b>{fmt.dimensions(stats.size)}</b></span>
+                <span>{fmt.count(stats.triangles)} triangles</span>
+                {preview.duration !== undefined && <span>{preview.cached ? 'cached' : fmt.seconds(preview.duration)}</span>}
+              </div>
+            )}
+
+            {(pending || busyOps.length > 0) && (
+              <div className="stage-progress">
+                <div className="progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100}
+                  {...(pending?.progress !== undefined ? { 'aria-valuenow': Math.max(0, Math.min(100, Math.round(pending.progress * 100))) } : {})}
+                  aria-label={pending?.progress !== undefined ? pending?.message || barOp?.message : barOp?.message || pending?.message}>
+                  <span style={pending?.progress !== undefined ? { width: `${pending.progress * 100}%` } : undefined}
+                    className={pending?.progress !== undefined ? '' : 'is-indeterminate'} />
+                </div>
+                <span className="progress-text glass">{barOp?.message || pending?.message}</span>
+              </div>
+            )}
+
+            {error && (
+              <div className="stage-error glass" role="alert">
+                <Icon name="alert" />
+                <div>
+                  <strong>{preview ? 'Render failed, showing the last good model' : 'Render failed'}</strong>
+                  <p>{error.message}</p>
+                  {mode === 'code' && error.line && (
+                    <button type="button" className="btn btn-sm" onClick={() => codeEditorRef.current?.goToLine(error.line)}>
+                      Go to line {error.line}
+                    </button>
+                  )}
+                </div>
+                <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => setError(null)}><Icon name="close" size={16} /></button>
+              </div>
+            )}
+
+            {!preview && !pending && !error && (
+              <div className="stage-empty">
+                <div className="empty-art"><Icon name="cube" size={44} /></div>
+                {bridge.available ? <p>Adjust a parameter or press Render to build a model.</p> : (
+                  <>
+                    <h3>Not connected to OrcaSlicer</h3>
+                    <p>Open the <b>OrcaCAD</b> tab inside OrcaSlicer to render and export models.</p>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+          {showVars && (
+            <div className="vars-drawer">
+              <div className="vars-resizer" role="separator" aria-orientation="vertical" tabIndex={0}
+                aria-label="Resize variables" title="Drag to resize" aria-controls="vars-panel"
+                aria-valuenow={clampVarsWidth(varsWidth, stageRef.current?.clientWidth)} aria-valuemin={VARS_MIN}
+                onPointerDown={dragVars} onKeyDown={nudgeVars} />
+              <VariablesPanel key={activeTab.id} code={code} vars={activeTab.vars} errors={error?.fields}
+                onChange={setVariable} onCopy={copyWithValues} />
             </div>
           )}
         </section>

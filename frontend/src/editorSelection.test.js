@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { EditorSelection } from '@codemirror/state'
-import { widenNativeSelectAll } from './editorSelection.js'
+import { EditorSelection, EditorState } from '@codemirror/state'
+import { replacesWholeDocument, widenNativeSelectAll } from './editorSelection.js'
 
 const range = (from, to) => EditorSelection.create([EditorSelection.range(from, to)])
 const viewport = { from: 100, to: 400 }
@@ -21,4 +21,17 @@ test('ordinary selections are left alone', () => {
   assert.equal(widenNativeSelectAll(range(0, 300), { from: 0, to: 1000 }, 1000), false)
   const multi = EditorSelection.create([EditorSelection.range(100, 200), EditorSelection.range(300, 400)])
   assert.equal(widenNativeSelectAll(multi, viewport, 1000), false)
+})
+
+const edit = (doc, from, to, insert, userEvent) => EditorState.create({ doc }).update({ changes: { from, to, insert }, userEvent })
+
+test('a paste over the whole document replaces it', () => {
+  assert.equal(replacesWholeDocument(edit('a = 1;', 0, 6, 'b = 2;', 'input.paste')), true)
+  assert.equal(replacesWholeDocument(edit('', 0, 0, 'b = 2;', 'input.paste')), true)
+})
+
+test('partial pastes and typing do not replace the document', () => {
+  assert.equal(replacesWholeDocument(edit('a = 1;', 4, 5, '2', 'input.paste')), false)
+  assert.equal(replacesWholeDocument(edit('a = 1;', 0, 6, 'b', 'input.type')), false)
+  assert.equal(replacesWholeDocument(edit('a = 1;', 0, 6, 'b = 2;', undefined)), false)
 })

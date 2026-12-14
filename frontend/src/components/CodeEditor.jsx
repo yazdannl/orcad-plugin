@@ -3,7 +3,7 @@ import { EditorState } from '@codemirror/state'
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@codemirror/commands'
 import { bracketMatching, indentUnit } from '@codemirror/language'
 import { EditorView, drawSelection, highlightActiveLine, keymap } from '@codemirror/view'
-import { widenNativeSelectAll } from '../editorSelection.js'
+import { replacesWholeDocument, widenNativeSelectAll } from '../editorSelection.js'
 import { openScadHighlighting, openScadLanguage } from '../openscadLanguage.js'
 
 const editorTheme = EditorView.theme({
@@ -78,7 +78,9 @@ export const CodeEditor = forwardRef(function CodeEditor({ docId, docIds, value,
       ...historyKeymap,
     ]),
     EditorView.updateListener.of((update) => {
-      if (update.docChanged) callbacks.current.onChange(update.state.doc.toString())
+      if (!update.docChanged) return
+      const replaced = update.transactions.some(replacesWholeDocument)
+      callbacks.current.onChange(update.state.doc.toString(), { replaced })
     }),
     nativeSelectAll,
     editorTheme,

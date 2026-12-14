@@ -2,7 +2,9 @@
 
 ## 0.10.0-beta.4 — Code tabs and the Variables drawer (2026-12-13)
 
-- **Several files open at once in Code mode.** Each tab keeps its own code, undo history, scroll position and camera, and tabs survive a restart. Choosing an example opens it in a new tab, reuses the current tab when it holds nothing of yours, and asks before replacing one when all tabs are in use.
+- **Several files open at once in Code mode.** Each tab keeps its own code, undo history, scroll position, camera and variable values, and tabs survive a restart. Choosing an example opens it in a new tab, reuses the current tab when it holds nothing of yours, and asks before replacing one when all tabs are in use.
+
+- **Variables drawer.** A resizable drawer beside the preview, opened from the sliders button in the preview toolbar, lists the file's top-level `name = value;` settings, grouped by `/* [Section] */` headers with their comments, with a search box. Your values are written into the code in place when rendering (line numbers stay the same, so error lines still point at your code), an error on an overridden value names the variable, and **Copy with my values** copies the code exactly as it was rendered.
 
 ## 0.9.32 — UI and UX polish (2026-12-13)
 
