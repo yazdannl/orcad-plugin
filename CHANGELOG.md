@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.0-beta.4 — Code tabs and the Variables drawer (2026-12-13)
+## 0.9.33 — Code tabs and the Variables drawer (2026-12-14)
 
 - **Several files open at once in Code mode.** Each tab keeps its own code, undo history, scroll position, camera and variable values, and tabs survive a restart. Choosing an example opens it in a new tab, reuses the current tab when it holds nothing of yours, and asks before replacing one when all tabs are in use.
 
