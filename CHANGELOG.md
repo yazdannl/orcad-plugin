@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0-beta.4 — Code tabs and the Variables drawer (2026-12-13)
+
+- **Several files open at once in Code mode.** Each tab keeps its own code, undo history, scroll position and camera, and tabs survive a restart. Choosing an example opens it in a new tab, reuses the current tab when it holds nothing of yours, and asks before replacing one when all tabs are in use.
+
 ## 0.9.32 — UI and UX polish (2026-12-13)
 
 - **Fixed the light-mode code editor.** The syntax palette was hardcoded for dark backgrounds and nearly illegible on the light theme; it is now theme-paired, as are the focus, danger and accent text colors, so keyboard focus and error text stay readable in both themes. Primary buttons, tabs and badges also use a darkened gradient that passes text contrast in both themes.

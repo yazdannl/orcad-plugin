@@ -414,7 +414,7 @@ function Settings({ status, configChoice, onConfigChoice, sendMessage, state, di
   )
 }
 
-export function AiPanel({ state, dispatch, code, configChoice, onConfigChoice, onCodeChange, onRender, sendMessage }) {
+export function AiPanel({ state, dispatch, code, tabId, configChoice, onConfigChoice, onRevert, onRender, sendMessage }) {
   const [prompt, setPrompt] = useState('')
   const nextId = useRef(1)
   const transcript = useRef(null)
@@ -434,7 +434,7 @@ export function AiPanel({ state, dispatch, code, configChoice, onConfigChoice, o
     if (!text || !ready || busy) return
     const id = `orcad-ai-${Date.now()}-${nextId.current++}`
     setPrompt('')
-    dispatch({ type: 'prompt', id, text, code })
+    dispatch({ type: 'prompt', id, text, code, tabId })
     if (!sendMessage({ type: 'ai_prompt', id, text, code })) {
       dispatch({ type: 'done', id, ok: false, error: 'Could not reach the plugin.' })
     }
@@ -450,7 +450,7 @@ export function AiPanel({ state, dispatch, code, configChoice, onConfigChoice, o
   }
   const revert = () => {
     if (typeof state.beforeCode !== 'string') return
-    onCodeChange(state.beforeCode)
+    if (!onRevert(state.beforeCode)) return
     dispatch({ type: 'revert' })
     onRender()
   }

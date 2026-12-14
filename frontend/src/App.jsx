@@ -10,12 +10,14 @@ import { SIDEBAR_MAX, SIDEBAR_MIN, clampSidebarWidth } from './sidebar.js'
 import { decodeMesh, meshStats } from './mesh.js'
 import { DEFAULT_EXAMPLE, EXAMPLES } from './examples.js'
 import { copyText } from './clipboard.js'
+import { MAX_TABS, closeTab, openTab, renameTab, savedTabs, setTabCode } from './tabs.js'
 import * as fmt from './format.js'
 import { viewportRuntime } from './viewport.js'
 import { Thumb } from './components/Thumb.jsx'
 import { Viewport } from './components/Viewport.jsx'
 import { ParamField } from './components/ParamField.jsx'
 import { CodeEditor } from './components/CodeEditor.jsx'
+import { CodeTabs } from './components/CodeTabs.jsx'
 import { AiPanel } from './components/AiPanel.jsx'
 import { Icon, Logo } from './components/Icons.jsx'
 
@@ -104,8 +106,16 @@ export default function App() {
   const [shareText, setShareText] = useState('')
   const [quality, setQuality] = useState(() => (qualityKeys().includes(saved.quality) ? saved.quality : qualityKeys()[0] || 'balanced'))
   const [format, setFormat] = useState(saved.format === '3mf' ? '3mf' : 'stl')
-  const [code, setCode] = useState(typeof saved.code === 'string' && saved.code.trim() ? saved.code : EXAMPLES[DEFAULT_EXAMPLE].code)
+  const [tabState, setTabState] = useState(() => savedTabs(saved, EXAMPLES[DEFAULT_EXAMPLE] && { name: EXAMPLES[DEFAULT_EXAMPLE].label, code: EXAMPLES[DEFAULT_EXAMPLE].code }))
+  const { tabs, activeId: activeTabId } = tabState
+  const activeTab = tabs.find((tab) => tab.id === activeTabId) || tabs[0]
+  const code = activeTab.code
   const [aiState, dispatchAI] = useReducer(aiReducer, initialAIState)
+  // The bridge listener is set up once, so it reads the current tabs and AI run through refs.
+  const tabsRef = useRef(tabState)
+  const aiRef = useRef(aiState)
+  tabsRef.current = tabState
+  aiRef.current = aiState
   const [aiOpen, setAiOpen] = useState(saved.aiOpen !== false)
   const [aiConfigChoice, setAiConfigChoice] = useState(saved.aiConfig || null)
   const [autoRender, setAutoRender] = useState(saved.autoRender === true)
@@ -113,7 +123,7 @@ export default function App() {
   const [view, setView] = useState({ wireframe: false, edges: saved.edges !== false, grid: saved.grid !== false, measure: false })
   const [cameras, setCameras] = useState(() => savedCameras(saved.cameras))
   const [preview, setPreview] = useState(null)
-  const [renderedCode, setRenderedCode] = useState(null)
+  const [renderedCode, setRenderedCode] = useState(null) // { tabId, code } of the last successful code render
   const [shareError, setShareError] = useState('')
   const [showAllChips, setShowAllChips] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -129,7 +139,7 @@ export default function App() {
   const codeEditorRef = useRef(null)
   const shareRef = useRef(null)
   const shareButtonRef = useRef(null)
-  const previewCode = useRef(null) // { id, code } of the last code preview sent
+  const previewCode = useRef(null) // { id, tabId, code } of the last code preview sent
   const resetTimer = useRef(null)
   const searchRef = useRef(null)
   const nextId = useRef(1)
@@ -254,7 +264,7 @@ export default function App() {
         setError(null)
         // Only a successful preview cleans the dirty flag, and only for the
         // exact code that render was sent with.
-        if (previewCode.current?.id === msg.id) setRenderedCode(previewCode.current.code)
+        if (previewCode.current?.id === msg.id) setRenderedCode({ tabId: previewCode.current.tabId, code: previewCode.current.code })
       } else {
         setError({ message: msg.ok ? 'The preview mesh could not be decoded.' : msg.error, fields: fieldErrors(msg), line: msg.line })
         if (String(msg.error_code).startsWith('openscad_')) setEngine({ state: 'failed', error: msg.error })
@@ -277,13 +287,14 @@ export default function App() {
       dispatchAI({ type: 'status', status: msg })
     } else if (msg.type === 'ai_event') {
       dispatchAI({ type: 'event', id: msg.id, event: msg })
-    } else if (msg.type === 'ai_code') {
-      dispatchAI({ type: 'code', id: msg.id, code: msg.code })
-      if (typeof msg.code === 'string') setCode(msg.code)
-    } else if (msg.type === 'ai_done') {
-      dispatchAI({ type: 'done', id: msg.id, ok: msg.ok, error: msg.error, code: msg.code })
-      if (typeof msg.code === 'string') setCode(msg.code)
-      if (msg.ok) setRenderTick((n) => n + 1)
+    } else if (msg.type === 'ai_code' || msg.type === 'ai_done') {
+      // An AI run edits the tab it was started from, even if another tab is open now.
+      const run = aiRef.current
+      const runTab = msg.id === run.activeId ? run.tabId : null
+      if (msg.type === 'ai_code') dispatchAI({ type: 'code', id: msg.id, code: msg.code })
+      else dispatchAI({ type: 'done', id: msg.id, ok: msg.ok, error: msg.error, code: msg.code })
+      if (runTab && typeof msg.code === 'string') setTabState((s) => ({ ...s, tabs: setTabCode(s.tabs, runTab, msg.code) }))
+      if (msg.type === 'ai_done' && msg.ok && runTab === tabsRef.current.activeId) setRenderTick((n) => n + 1)
     } else if (msg.type === 'ai_auth_prompt') {
       dispatchAI({ type: 'auth-prompt', id: msg.id, prompt: msg.prompt })
     } else if (msg.type === 'ai_auth_notice') {
@@ -313,8 +324,9 @@ export default function App() {
 
   // ---- persistence --------------------------------------------------------
   useEffect(() => {
-    saveSettings({ mode, objectKey, params: paramsByObject, quality, format, code, autoRender, edges: view.edges, grid: view.grid, aiOpen, aiConfig: aiConfigChoice, sidebarWidth, favorites, recent, cameras })
-  }, [mode, objectKey, paramsByObject, quality, format, code, autoRender, view.edges, view.grid, aiOpen, aiConfigChoice, sidebarWidth, favorites, recent, cameras])
+    // `code` (the active tab) is still written so an older OrcaCAD finds something to open.
+    saveSettings({ mode, objectKey, params: paramsByObject, quality, format, tabs, activeTab: activeTabId, code, autoRender, edges: view.edges, grid: view.grid, aiOpen, aiConfig: aiConfigChoice, sidebarWidth, favorites, recent, cameras })
+  }, [mode, objectKey, paramsByObject, quality, format, tabs, activeTabId, code, autoRender, view.edges, view.grid, aiOpen, aiConfigChoice, sidebarWidth, favorites, recent, cameras])
 
   // ---- resizable sidebar ---------------------------------------------------
   const dragSidebar = useCallback((event) => {
@@ -352,7 +364,7 @@ export default function App() {
   // ---- rendering ------------------------------------------------------------
   const source = useCallback(() => (mode === 'library'
     ? (params ? { object: objectKey, params, name: exportName(objectKey, params) } : null)
-    : { code, name: 'openscad-model' }), [mode, objectKey, params, code])
+    : { code, name: activeTab.name }), [mode, objectKey, params, code, activeTab.name])
 
   const requestPreview = useCallback(() => {
     const job = source()
@@ -367,9 +379,9 @@ export default function App() {
       setPending(null)
       setError({ message: 'Could not reach the plugin. Reopen the OrcaCAD tab and try again.', fields: {} })
     } else {
-      previewCode.current = mode === 'code' ? { id, code: job.code } : null
+      previewCode.current = mode === 'code' ? { id, tabId: activeTab.id, code: job.code } : null
     }
-  }, [quality, source])
+  }, [quality, source, activeTab.id])
 
   // These effects are keyed on the render inputs on purpose (not on requestPreview's identity).
   useEffect(() => {
@@ -380,7 +392,7 @@ export default function App() {
 
   useEffect(() => {
     if (mode === 'code') requestPreview()
-  }, [mode, quality])
+  }, [mode, quality, activeTabId])
 
   useEffect(() => {
     if (mode !== 'code' || !autoRender) return undefined
@@ -436,15 +448,64 @@ export default function App() {
   }
   const [renderTick, setRenderTick] = useState(0)
   useEffect(() => { if (renderTick) requestPreview() }, [renderTick])
+  // ---- tabs -----------------------------------------------------------------
+  const setActiveCode = (next) => setTabState((s) => ({ ...s, tabs: setTabCode(s.tabs, activeTab.id, next) }))
+  const [pendingClose, setPendingClose] = useState(null)
+  const disposable = (text) => !text.trim() || Object.values(EXAMPLES).some((example) => example.code === text)
+  const selectTab = (id) => {
+    if (id === activeTabId) return
+    setError(null) // the error (and its line) belongs to the tab being left
+    setPendingClose(null)
+    setTabState((s) => ({ ...s, activeId: id }))
+  }
+  const addTab = (tab = {}) => {
+    const next = openTab(tabs, tab)
+    if (!next) {
+      notify('error', `Close a tab first: OrcaCAD keeps at most ${MAX_TABS} open.`)
+      return false
+    }
+    setError(null)
+    setPendingClose(null)
+    setTabState(next)
+    return true
+  }
+  const closeTabNow = (id) => {
+    if (aiState.activeId && aiState.tabId === id) bridge.send({ type: 'ai_abort', id: aiState.activeId })
+    dispatchAI({ type: 'tab-closed', tabId: id })
+    if (id === activeTabId) setError(null)
+    setPendingClose(null)
+    setTabState((s) => closeTab(s.tabs, s.activeId, id))
+    setCameras((all) => {
+      const { [`code:${id}`]: _gone, ...rest } = all
+      return rest
+    })
+  }
+  // Undoing an AI run restores the tab it edited and brings that tab to the front.
+  const revertAiRun = (before) => {
+    const id = aiState.tabId
+    if (!id || !tabs.some((tab) => tab.id === id)) return false
+    if (id !== activeTabId) setError(null)
+    setTabState((s) => ({ tabs: setTabCode(s.tabs, id, before), activeId: id }))
+    return true
+  }
+  const requestClose = (id) => {
+    const tab = tabs.find((entry) => entry.id === id)
+    if (!tab || tabs.length < 2) return
+    if (disposable(tab.code)) closeTabNow(id)
+    else setPendingClose(id)
+  }
   const loadExample = (key) => {
-    setCode(EXAMPLES[key].code)
+    const example = EXAMPLES[key]
+    setTabState((s) => ({ ...s, tabs: renameTab(setTabCode(s.tabs, s.activeId, example.code), s.activeId, example.label) }))
     setPendingExample(null)
     setRenderTick((n) => n + 1) // render once the new code has landed
   }
+  // An example replaces a tab that holds nothing of yours; otherwise it opens in
+  // a new tab. Only when no tab is free does it ask to replace the open one.
   const chooseExample = (key) => {
     if (!key) return
-    const untouched = Object.values(EXAMPLES).some((example) => example.code === code)
-    if (untouched) loadExample(key)
+    if (disposable(code)) loadExample(key)
+    else if (tabs.length < MAX_TABS) addTab({ name: EXAMPLES[key].label, code: EXAMPLES[key].code })
     else setPendingExample(key)
   }
   const saveSnapshot = () => {
@@ -456,7 +517,7 @@ export default function App() {
     const id = nextId.current++
     opsRef.current[id] = { purpose: 'snapshot', message: 'Saving PNG…' }
     setOps({ ...opsRef.current })
-    const name = mode === 'library' ? exportName(objectKey, params) : 'openscad-model'
+    const name = mode === 'library' ? exportName(objectKey, params) : activeTab.name
     if (!bridge.send({ type: 'save_png', id, name, data })) {
       delete opsRef.current[id]
       setOps({ ...opsRef.current })
@@ -502,9 +563,9 @@ export default function App() {
   const exportBusy = busyOps.some((op) => op.purpose === 'export')
   const plateBusy = busyOps.some((op) => op.purpose === 'plate')
   const exportDisabled = !bridge.available || renderBlocked || (mode === 'library' && !params) || exportBusy || plateBusy
-  const dirty = mode === 'code' && renderedCode !== null && code !== renderedCode
+  const dirty = mode === 'code' && renderedCode?.tabId === activeTab.id && code !== renderedCode.code
   const barOp = busyOps.find((op) => op.purpose === 'export' || op.purpose === 'plate') || busyOps[0]
-  const fitKey = mode === 'library' ? objectKey : 'code'
+  const fitKey = mode === 'library' ? objectKey : `code:${activeTab.id}`
   const stats = preview?.stats
   const paramLabels = Object.fromEntries((object?.parameters || []).map((p) => [p.variable, p.label]))
 
@@ -745,14 +806,25 @@ export default function App() {
                   <Icon name="play" size={15} /><span>Render</span>
                 </button>
               </div>
+              <CodeTabs tabs={tabs} activeId={activeTab.id} busyId={aiState.activeId ? aiState.tabId : null}
+                onSelect={selectTab} onAdd={() => addTab()} onClose={requestClose}
+                onRename={(id, name) => setTabState((s) => ({ ...s, tabs: renameTab(s.tabs, id, name) }))} />
+              {pendingClose && tabs.some((tab) => tab.id === pendingClose) && (
+                <div className="confirm" role="alert">
+                  <span>Close “{tabs.find((tab) => tab.id === pendingClose).name}”? Its code will be lost.</span>
+                  <button type="button" className="btn btn-sm btn-danger" onClick={() => closeTabNow(pendingClose)}>Close</button>
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => setPendingClose(null)}>Keep it</button>
+                </div>
+              )}
               {pendingExample && (
                 <div className="confirm" role="alert">
-                  <span>Replace your code with “{EXAMPLES[pendingExample].label}”?</span>
+                  <span>All {MAX_TABS} tabs are in use. Replace “{activeTab.name}” with “{EXAMPLES[pendingExample].label}”?</span>
                   <button type="button" className="btn btn-sm btn-danger" onClick={() => loadExample(pendingExample)}>Replace</button>
                   <button type="button" className="btn btn-sm btn-ghost" onClick={() => setPendingExample(null)}>Keep mine</button>
                 </div>
               )}
-              <CodeEditor ref={codeEditorRef} value={code} onChange={setCode} onRun={requestPreview} errorLine={error?.line} />
+              <CodeEditor ref={codeEditorRef} docId={activeTab.id} docIds={tabs.map((tab) => tab.id)} value={code}
+                onChange={setActiveCode} onRun={requestPreview} errorLine={error?.line} />
               <div className="ai-toggle-row">
                 <p className="code-hint">
                   <kbd>Ctrl</kbd>+<kbd>Enter</kbd> renders. <kbd>Tab</kbd> indents a selection. <code>include &lt;src/…&gt;</code> loads the bundled Gridfinity library.
@@ -763,8 +835,9 @@ export default function App() {
                   <Icon name="sparkles" size={15} /><span>{aiOpen ? 'Hide AI' : 'AI'}</span>
                 </button>
               </div>
-              {aiOpen && <AiPanel state={aiState} dispatch={dispatchAI} code={code} configChoice={aiConfigChoice}
-                onConfigChoice={setAiConfigChoice} onCodeChange={setCode} onRender={() => setRenderTick((n) => n + 1)} sendMessage={bridge.send} />}
+              {aiOpen && <AiPanel state={aiState} dispatch={dispatchAI} code={code} tabId={activeTab.id}
+                configChoice={aiConfigChoice} onConfigChoice={setAiConfigChoice} onRevert={revertAiRun}
+                onRender={() => setRenderTick((n) => n + 1)} sendMessage={bridge.send} />}
             </div>
           )}
         </aside>
