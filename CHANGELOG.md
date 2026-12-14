@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.33 — Code tabs and the Variables drawer (2026-12-14)
+
+- **Several files open at once in Code mode.** Each tab keeps its own code, undo history, scroll position, camera and variable values, and tabs survive a restart. Choosing an example opens it in a new tab, reuses the current tab when it holds nothing of yours, and asks before replacing one when all tabs are in use.
+
+- **Variables drawer.** A resizable drawer beside the preview, opened from the sliders button in the preview toolbar, lists the file's top-level `name = value;` settings, grouped by `/* [Section] */` headers with their comments, with a search box. Your values are written into the code in place when rendering (line numbers stay the same, so error lines still point at your code), an error on an overridden value names the variable, and **Copy with my values** copies the code exactly as it was rendered.
+
 ## 0.9.32 — UI and UX polish (2026-12-13)
 
 - **Fixed the light-mode code editor.** The syntax palette was hardcoded for dark backgrounds and nearly illegible on the light theme; it is now theme-paired, as are the focus, danger and accent text colors, so keyboard focus and error text stay readable in both themes. Primary buttons, tabs and badges also use a darkened gradient that passes text contrast in both themes.

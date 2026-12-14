@@ -47,3 +47,13 @@ test('ignores events from old prompts and supports code-change revert state', ()
   assert.equal(state.changed, false)
   assert.equal(state.beforeCode, null)
 })
+
+test('a run remembers the editor tab it edits, and forgets it when that tab closes', () => {
+  let state = aiReducer(initialAIState, { type: 'prompt', id: 'run-1', text: 'edit', code: 'before', tabId: 'tab-a' })
+  assert.equal(state.tabId, 'tab-a')
+  state = aiReducer(state, { type: 'done', id: 'run-1', ok: true, code: 'after' })
+  assert.equal(state.changed, true)
+  assert.equal(aiReducer(state, { type: 'tab-closed', tabId: 'tab-b' }), state)
+  state = aiReducer(state, { type: 'tab-closed', tabId: 'tab-a' })
+  assert.deepEqual([state.tabId, state.changed, state.beforeCode], [null, false, null])
+})

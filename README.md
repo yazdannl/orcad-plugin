@@ -1,6 +1,6 @@
 <img src="assets/orcad-logo.png" width="96" align="right" alt="OrcaCAD logo">
 
-# OrcaCAD: parametric CAD tab for OrcaSlicer (v0.9.32)
+# OrcaCAD: parametric CAD tab for OrcaSlicer (v0.9.33)
 
 OrcaCAD adds an **OrcaCAD** tab next to Prepare / Preview / Device in OrcaSlicer. It
 lets you pick a parametric model, tune it with live 3D preview, and put it on
@@ -45,7 +45,13 @@ The Code tab shows the OpenSCAD editor, its render controls and the same live pr
 - **Code:** an OpenSCAD editor with examples, line numbers, error-line
   highlighting and Ctrl+Enter to render. `include <src/...>` loads the bundled
   Gridfinity library, and every other vendored library is on `OPENSCADPATH`
-  too, so you can build your own bins, racks and split-flap parts.
+  too, so you can build your own bins, racks and split-flap parts. The sliders
+  button in the preview toolbar opens the **Variables** drawer beside the
+  preview (drag its edge to resize), which lists the file's top-level
+  `name = value;` settings, grouped by `/* [Section] */` headers with their
+  comments, with a search box to find one by name or comment. Your values are kept per tab across pastes and written
+  into the code when rendering, so OpenSCAD sees each variable assigned once;
+  **Copy with my values** copies that same code.
 - **Preview:** Three.js viewport with orbit/pan/zoom, iso/front/right/top views,
   wireframe, edge and build-plate toggles. It falls back to a software renderer
   when the webview has no WebGL. The camera button saves a PNG to the exports

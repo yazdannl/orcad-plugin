@@ -27,6 +27,8 @@ const PATHS = {
   grid: <><path d="M3 9h18M3 15h18M9 3v18M15 3v18" /></>,
   help: <><circle cx="12" cy="12" r="9" /><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4M12 16.8v.2" /></>,
   close: <><path d="M6 6l12 12M18 6 6 18" /></>,
+  sliders: <><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></>,
+  plus: <><path d="M12 5v14M5 12h14" /></>,
   sparkles: <><path d="M12 3.5 13.9 9.1 19.5 11 13.9 12.9 12 18.5 10.1 12.9 4.5 11 10.1 9.1Z" /><path d="M18.5 3v3.5M16.75 4.75h3.5M5.5 17v3M4 18.5h3" /></>,
   alert: <><path d="M12 3.5 21.5 20h-19Z" /><path d="M12 10v4.5M12 17.2v.2" /></>,
   check: <><path d="m5 12.5 4.5 4.5L19 7.5" /></>,

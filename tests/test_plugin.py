@@ -222,6 +222,14 @@ def test_failures_carry_fields_and_code_lines(session):
     assert second["ok"] is False and second["line"] == 1 and second["error_code"] == "process_failed"
 
 
+def test_code_renders_send_only_the_code(session):
+    # Values are written into the code by the page; a stray `vars` is ignored.
+    session.handle({"type": "render", "id": 1, "purpose": "preview", "code": "cube(w);", "vars": {"w": "4"}})
+    (reply,) = results(session, 1)
+    assert reply["ok"] is True
+    assert session._runner.calls[-1] == ("code", "cube(w);", "balanced")
+
+
 def test_plate_exports_stl_and_hands_it_to_orca(session, monkeypatch):
     sent = []
     monkeypatch.setattr(orcad, "send_to_orca", lambda path: sent.append(path) or {"ok": True, "message": "sent"})

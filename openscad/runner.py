@@ -374,6 +374,9 @@ class OpenSCADRunner:
 
     def render_code(self, code: str, quality: str = "balanced", *,
                     timeout: float = 180.0, cancel: Cancel = None) -> RenderResult:
+        """Render code from the editor, exactly as the page sends it: the page
+        writes the user's variable values into the code itself, so each name
+        is assigned once and OpenSCAD has nothing to warn about."""
         if not isinstance(code, str) or not code.strip():
             raise BackendError(ErrorCode.INVALID_VALUE, "The code is empty")
         if len(code) > MAX_CODE_CHARS:

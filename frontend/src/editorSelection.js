@@ -11,3 +11,14 @@ export function widenNativeSelectAll(selection, viewport, docLength) {
   const endsAtBottom = to === docLength || viewport.to - to === 0 || viewport.to - to === -1
   return startsAtTop && endsAtBottom
 }
+
+// A paste that replaces everything (select all, then paste a new version of the
+// file). The variables panel drops overrides for variables that are gone only
+// then, never while the user is typing.
+export function replacesWholeDocument(transaction) {
+  if (!transaction.docChanged || !transaction.isUserEvent('input.paste')) return false
+  const length = transaction.startState.doc.length
+  const ranges = []
+  transaction.changes.iterChangedRanges((fromA, toA) => ranges.push([fromA, toA]))
+  return ranges.length === 1 && ranges[0][0] === 0 && ranges[0][1] === length
+}

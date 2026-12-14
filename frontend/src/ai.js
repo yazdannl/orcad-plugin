@@ -3,6 +3,7 @@ export const initialAIState = {
   messages: [],
   activeId: null,
   beforeCode: null,
+  tabId: null, // the editor tab the latest run edits
   changed: false,
   authPrompt: null,
   authNotices: [],
@@ -21,6 +22,7 @@ export function aiReducer(state, action) {
         messages: [...state.messages, { role: 'user', id: action.id, text: action.text }],
         activeId: action.id,
         beforeCode: action.code,
+        tabId: action.tabId ?? null,
         changed: false,
       }
     case 'event': {
@@ -85,9 +87,12 @@ export function aiReducer(state, action) {
     case 'clear-provider-detect':
       return { ...state, providerDetect: null }
     case 'new-chat':
-      return { ...state, messages: [], activeId: null, beforeCode: null, changed: false }
+      return { ...state, messages: [], activeId: null, beforeCode: null, tabId: null, changed: false }
     case 'revert':
       return { ...state, changed: false, beforeCode: null }
+    case 'tab-closed':
+      // The run's tab is gone: there is nothing left to revert.
+      return state.tabId === action.tabId ? { ...state, tabId: null, changed: false, beforeCode: null } : state
     default:
       return state
   }

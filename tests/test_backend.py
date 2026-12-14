@@ -442,6 +442,12 @@ def test_render_code_reports_the_openscad_error(tmp_path):
     assert not list((tmp_path / "cache" / "work").glob("*.stl"))
 
 
+def test_code_is_rendered_as_written(tmp_path):
+    runner = OpenSCADRunner(fake_openscad(tmp_path), cache_dir=tmp_path / "cache")
+    runner.render_code("w = 6;\ncube(w);")
+    assert calls(tmp_path)[0]["program"] == "w = 6;\ncube(w);\n$fa=6;\n$fs=0.3;\n"
+
+
 def test_timeout_and_cancel_kill_the_process(tmp_path):
     runner = OpenSCADRunner(fake_openscad(tmp_path, delay=5), cache_dir=tmp_path / "cache")
     started = time.monotonic()
