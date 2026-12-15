@@ -320,6 +320,7 @@ def test_child_env_is_built_from_scratch_and_exposes_the_library(monkeypatch):
 
 def test_gui_env_keeps_desktop_session_variables_but_still_drops_secrets(monkeypatch):
     monkeypatch.setattr(runner_module.os, "name", "posix")
+    monkeypatch.setattr(runner_module, "child_env", lambda: {"PATH": "/usr/bin"})
     monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
     monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1000")
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
