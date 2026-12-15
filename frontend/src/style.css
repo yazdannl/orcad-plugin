@@ -283,6 +283,9 @@ html:root .chip.is-active { border-color: transparent; background: var(--soft); 
 .sidebar-library .library-head { flex: none; }
 .sidebar-library .object-scroll { flex: 1 1 auto; max-height: none; min-height: 110px; }
 .sidebar-library .sidebar-block.params { flex: 0 1 auto; max-height: 54%; overflow-y: auto; min-height: 120px; }
+.sidebar-configure { display: flex; flex-direction: column; overflow-y: auto; }
+.sidebar-configure .sidebar-block.params { flex: 1 1 auto; padding: 16px; }
+.sidebar-configure .parameter-grid, .sidebar-configure .param-list { max-width: 720px; }
 .object-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
 .object-scroll::-webkit-scrollbar-track { background: transparent; }
 .object-scroll::-webkit-scrollbar-thumb { background: var(--muted); border: 2px solid transparent; background-clip: padding-box; }
@@ -767,16 +770,20 @@ html:root .sm-gear.is-on { color: var(--soft-text); border-color: var(--accent);
 .object-cell { position: relative; display: flex; min-width: 0; }
 .object-cell > .object-card { flex: 1; min-width: 0; }
 html:root .object-attrib,
-html:root .object-star {
+html:root .object-star,
+html:root .object-gear {
   position: absolute; top: 6px; right: 6px; display: grid; place-items: center;
   width: 28px; height: 28px; padding: 0; cursor: pointer; border-radius: 999px;
   border: 1px solid var(--line); background: var(--raised-2); color: var(--muted);
   opacity: .8; transition: opacity .15s, color .15s, border-color .15s;
 }
 html:root .object-star { left: 6px; right: auto; }
+html:root .object-gear { left: 40px; right: auto; }
 html:root .object-attrib:hover,
 html:root .object-attrib:focus-visible,
 html:root .object-attrib[aria-expanded="true"],
+html:root .object-gear:hover,
+html:root .object-gear:focus-visible,
 html:root .object-star:hover,
 html:root .object-star:focus-visible,
 html:root .object-star[aria-pressed="true"] {
@@ -846,6 +853,7 @@ html:root .object-star[aria-pressed="true"] .icon { fill: currentColor; }
   .stage { height: max(340px, 56vh); }
   .panel { overflow: visible; }
   .sidebar-library { display: block; overflow: visible; }
+  .sidebar-configure { display: block; overflow: visible; }
   .sidebar-library .sidebar-block.library { display: block; }
   .sidebar-library .sidebar-block.params { max-height: none; overflow: visible; }
   .object-scroll { max-height: min(60vh, 620px); }
@@ -891,6 +899,12 @@ html:root .object-star[aria-pressed="true"] .icon { fill: currentColor; }
   .ai-setup { grid-template-columns: minmax(0, 1fr); }
   .ai-setup .btn { justify-self: start; }
   .stats { grid-template-columns: 1fr 1fr 1fr; }
+}
+
+@media (max-width: 520px) {
+  .code-toolbar { flex-wrap: wrap; }
+  .code-toolbar .select-wrap { flex: 1 1 100%; }
+  .code-toolbar .btn-primary { margin-left: auto; }
 }
 
 @media (max-height: 700px) and (min-width: 901px) {

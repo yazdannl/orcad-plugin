@@ -1,6 +1,6 @@
 <img src="assets/orcad-logo.png" width="96" align="right" alt="OrcaCAD logo">
 
-# OrcaCAD: parametric CAD tab for OrcaSlicer (v0.9.33)
+# OrcaCAD: parametric CAD tab for OrcaSlicer (v0.9.34)
 
 OrcaCAD adds an **OrcaCAD** tab next to Prepare / Preview / Device in OrcaSlicer. It
 lets you pick a parametric model, tune it with live 3D preview, and put it on
@@ -63,6 +63,11 @@ The Code tab shows the OpenSCAD editor, its render controls and the same live pr
 - **Output:** export **STL** or **3MF**, or **Send to plate**, which hands the
   STL to the running OrcaSlicer. The side panel shows dimensions, volume,
   triangle count, render time, recent exports and the OpenSCAD console.
+- **Library, Configure and Code workspaces:** browse the catalog, focus the
+  parameter panel from a card's gear button, or edit OpenSCAD directly. Code
+  mode can import a local `.scad` file as a new tab and copy the current code.
+  Viewport controls include standard views, Fit, Reset, measurement and PNG
+  snapshots.
 - **UI:** gradient styling that follows OrcaSlicer's light/dark theme. The
   layout adapts from wide desktop windows (three columns) through laptops
   (two columns) down to narrow windows (a single stacked column).
@@ -312,9 +317,11 @@ thread, and either the OpenSCAD download host or the exact render command), so
 OrcaSlicer shows one combined prompt and stores the answer. It starts one fixed
 OpenSCAD command for every render and one fixed command for its optional AI
 runtime (the model is chosen over RPC, not on the command line), so a session
-asks nothing after that. The plugin reads none of OrcaSlicer's environment
-variables: each program it starts gets a freshly built environment holding only
-the paths and `OPENSCADPATH` it needs.
+asks nothing after that. Programs the plugin starts get a freshly built
+environment holding only the paths and `OPENSCADPATH` they need; desktop helpers
+such as `xdg-open` additionally receive an allowlist of graphical session
+variables (display, Wayland, D-Bus, XDG runtime) and never inherit secrets or
+loader variables.
 
 Restart OrcaSlicer and enable **OrcaCAD** in the Plugins dialog. Runtime data
 lives next to the plugin: `exports/` (your files) and `.cache/` (rendered STL

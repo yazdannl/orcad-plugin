@@ -85,6 +85,34 @@ def child_env() -> dict[str, str]:
     return env
 
 
+# Graphical session variables that a desktop helper such as xdg-open needs on
+# Wayland/X11. Only these are copied out of the host environment: never LD_*,
+# PYTHON*, credentials or arbitrary user exports.
+_GUI_ENV = (
+    "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
+    "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_SESSION_DESKTOP", "DESKTOP_SESSION",
+    "XDG_DATA_DIRS", "XDG_CONFIG_DIRS", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
+    "XDG_DATA_HOME", "XDG_STATE_HOME",
+)
+
+
+def gui_env() -> dict[str, str]:
+    """Environment for a desktop helper started by the plugin (file manager, opener).
+
+    `child_env()` is deliberately scrubbed so an AppImage's LD_LIBRARY_PATH or a
+    host credential cannot reach OpenSCAD. A desktop opener is a different case:
+    without WAYLAND_DISPLAY/XDG_RUNTIME_DIR/DBUS_SESSION_BUS_ADDRESS it fails with
+    "no method available" on Wayland. Copy only the graphical session allowlist.
+    """
+    env = child_env()
+    if os.name != "nt":
+        for key in _GUI_ENV:
+            value = os.environ.get(key)
+            if value:
+                env[key] = value
+    return env
+
+
 def popen_flags() -> dict[str, Any]:
     """Keep Windows from flashing a console window for every render."""
     return {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if sys.platform == "win32" else {}

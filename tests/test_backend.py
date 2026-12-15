@@ -18,7 +18,7 @@ from openscad import (CATALOG, BackendError, OpenSCADRunner, backend_args, build
 from openscad.catalog import LIBRARIES, LIBRARY_DIRS, LIBRARY_SEARCH_PATH, ROOT
 from openscad.errors import ErrorCode
 from openscad import runner as runner_module
-from openscad.runner import _failure, child_env, discover_openscad, platform_name
+from openscad.runner import _failure, child_env, discover_openscad, gui_env, platform_name
 from fakes import fake_command, posix_exec_only
 
 CUBE = [((0, 0, 0), (1, 1, 0), (1, 0, 0)), ((0, 0, 0), (0, 1, 0), (1, 1, 0)),
@@ -316,6 +316,22 @@ def test_child_env_is_built_from_scratch_and_exposes_the_library(monkeypatch):
     assert roots[0] == str(LIBRARY_DIRS["gridfinity-rebuilt-openscad"]), "gridfinity-rebuilt resolves src/... includes"
     assert all(Path(root).is_dir() for root in roots), roots
     assert Path(roots[0]).joinpath("src", "core", "standard.scad").is_file()
+
+
+def test_gui_env_keeps_desktop_session_variables_but_still_drops_secrets(monkeypatch):
+    monkeypatch.setattr(runner_module.os, "name", "posix")
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1000")
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1000/bus")
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE")
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/.mount_orca/usr/lib")
+    monkeypatch.setenv("OPENAI_API_KEY", "not-a-real-key")
+    env = gui_env()
+    assert env["WAYLAND_DISPLAY"] == "wayland-0"
+    assert env["XDG_RUNTIME_DIR"] == "/run/user/1000"
+    assert env["DBUS_SESSION_BUS_ADDRESS"] == "unix:path=/run/user/1000/bus"
+    assert env["XDG_CURRENT_DESKTOP"] == "KDE"
+    assert "LD_LIBRARY_PATH" not in env and "OPENAI_API_KEY" not in env
 
 
 @pytest.mark.skipif(os.name == "nt", reason="fake executables are shebang scripts")

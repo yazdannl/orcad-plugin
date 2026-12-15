@@ -18,6 +18,15 @@ python3 packaging/check.py              # the CI gate: pytest, then the bundle f
 `--release` runs `python3 -m pytest -q tests` and `npm test`. The OpenSCAD
 render tests skip unless a 2023+ `openscad` is on `PATH`.
 
+When hosted CI is unavailable, run the same local gate before tagging:
+
+```sh
+sh packaging/local_check.sh
+```
+
+It runs backend pytest, frontend `npm test`, the native-library check and the
+bundle freshness check in one pass. A tag must not be pushed while it fails.
+
 `native/build.py --check` needs no compiler: it verifies that every platform's
 library is present, well formed and loadable here. Rebuild the libraries with
 `python3 native/build.py` (needs zig, see `native/README.md`) after changing
@@ -114,6 +123,31 @@ portal's **Connected to …** line, so a link that exists but still gets rejecte
 can be compared claim by claim instead of guessed at. Orca Cloud requires the uploaded filename to end
 in a supported target OS/arch suffix, hence the `orcad_any.py` copy of
 `orcad.py` (universal, pure Python).
+
+## Updating the pinned AI runtime
+
+`ai/bootstrap.py` pins Node.js (`NODE_VERSION`, `NODE_HASHES`) and Pi
+(`PI_VERSION`). Update them together:
+
+1. Pick a Node.js LTS release and copy the official SHA-256 for every platform
+   in `NODE_HASHES` from `https://nodejs.org/dist/v<version>/SHASUMS256.txt`.
+2. Bump `PI_VERSION` to the target `@earendil-works/pi-coding-agent` release.
+3. Update the matching Node version in `.github/workflows/ci.yml`.
+4. Run `sh packaging/local_check.sh` and smoke-test AI setup on a clean cache,
+   including cancel and retry.
+
+## Host smoke test before a release
+
+Automated tests mock the OrcaSlicer host. On a real host, check at least:
+
+- **Windows:** open the tab, render a model, Export, Send to plate (IPC toast
+  and fallback), Open folder, and AI setup on a clean cache with retry/cancel.
+- **Linux Wayland/X11:** Send to plate, Open folder, and the viewport Reset/Fit
+  controls.
+- **macOS:** Send to plate, Open folder, and Reset/Fit.
+
+Record any platform you could not test in the release notes instead of
+assuming it works.
 
 ## Notes
 

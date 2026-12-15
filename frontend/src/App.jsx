@@ -98,7 +98,7 @@ function EnginePill({ engine, onDetails }) {
 export default function App() {
   const saved = useMemo(() => loadSettings(), [])
   const savedParams = useRef(saved.params && typeof saved.params === 'object' ? saved.params : {})
-  const [mode, setMode] = useState(saved.mode === 'code' ? 'code' : 'library')
+  const [mode, setMode] = useState(saved.mode === 'code' ? 'code' : saved.mode === 'configure' ? 'configure' : 'library')
   const [sidebarWidth, setSidebarWidth] = useState(() => clampSidebarWidth(saved.sidebarWidth, globalThis.innerWidth))
   const [objectKey, setObjectKey] = useState(() => (objectMeta(saved.objectKey) ? saved.objectKey : objectKeys()[0] || null))
   // Values are materialised per object, when its specification arrives, instead of
@@ -149,6 +149,7 @@ export default function App() {
   const [attrib, setAttrib] = useState(null) // { key, rect } of the card whose credit popover is open
   const viewport = useRef(null)
   const codeEditorRef = useRef(null)
+  const importRef = useRef(null)
   const shareRef = useRef(null)
   const shareButtonRef = useRef(null)
   const previewCode = useRef(null) // { id, tabId, code } of the last code preview sent (the editor text, before overrides)
@@ -412,7 +413,7 @@ export default function App() {
   }, [varsWidth])
 
   // ---- rendering ------------------------------------------------------------
-  const source = useCallback(() => (mode === 'library'
+  const source = useCallback(() => (mode !== 'code'
     ? (params ? { object: objectKey, params, name: exportName(objectKey, params) } : null)
     : { code: withOverrides(code, codeVariables, overrides, { keepLines: true }), name: activeTab.name }),
   [mode, objectKey, params, code, codeVariables, overrides, activeTab.name])
@@ -437,7 +438,7 @@ export default function App() {
 
   // These effects are keyed on the render inputs on purpose (not on requestPreview's identity).
   useEffect(() => {
-    if (mode !== 'library' || !params) return undefined
+    if (mode === 'code' || !params) return undefined
     const timer = setTimeout(requestPreview, PREVIEW_DELAY)
     return () => clearTimeout(timer)
   }, [mode, objectKey, params, quality])
@@ -575,6 +576,43 @@ export default function App() {
     setPendingExample(null)
     setRenderTick((n) => n + 1) // render once the new code has landed
   }
+  const openImported = (name, text) => {
+    if (!text.trim()) {
+      notify('error', 'That .scad file is empty.')
+      return
+    }
+    if (text.length > 200000) {
+      notify('error', 'That .scad file is larger than the 200 KB code limit.')
+      return
+    }
+    const label = name.replace(/\.scad$/i, '').trim().slice(0, 60) || 'Imported'
+    if (disposable(code)) {
+      setTabState((s) => ({ ...s, tabs: renameTab(replaceTabCode(s.tabs, s.activeId, text), s.activeId, label) }))
+      setRenderTick((n) => n + 1)
+    } else {
+      addTab({ name: label, code: text })
+    }
+    setMode('code')
+    notify('success', `Opened ${label}.scad in Code mode.`)
+  }
+  const onImportFile = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    if (!/\.scad$/i.test(file.name)) {
+      notify('error', 'Choose an OpenSCAD .scad file.')
+      return
+    }
+    try {
+      openImported(file.name, await file.text())
+    } catch {
+      notify('error', 'Could not read that .scad file.')
+    }
+  }
+  const copyCode = async () => {
+    const copied = await copyText(withOverrides(code, codeVariables, overrides))
+    notify(copied ? 'success' : 'error', copied ? 'Copied the code.' : 'Could not access the clipboard.')
+  }
   // An example replaces a tab that holds nothing of yours; otherwise it opens in
   // a new tab. Only when no tab is free does it ask to replace the open one.
   const chooseExample = (key) => {
@@ -592,7 +630,7 @@ export default function App() {
     const id = nextId.current++
     opsRef.current[id] = { purpose: 'snapshot', message: 'Saving PNG…' }
     setOps({ ...opsRef.current })
-    const name = mode === 'library' ? exportName(objectKey, params) : activeTab.name
+    const name = mode !== 'code' ? exportName(objectKey, params) : activeTab.name
     if (!bridge.send({ type: 'save_png', id, name, data })) {
       delete opsRef.current[id]
       setOps({ ...opsRef.current })
@@ -635,13 +673,13 @@ export default function App() {
   useEffect(() => { if (shareOpen) shareRef.current?.focus() }, [shareOpen])
 
   const showVars = mode === 'code' && varsOpen
-  const renderBlocked = Boolean(error?.fields && Object.keys(error.fields).length) && mode === 'library'
+  const renderBlocked = Boolean(error?.fields && Object.keys(error.fields).length) && mode !== 'code'
   const exportBusy = busyOps.some((op) => op.purpose === 'export')
   const plateBusy = busyOps.some((op) => op.purpose === 'plate')
-  const exportDisabled = !bridge.available || renderBlocked || (mode === 'library' && !params) || exportBusy || plateBusy
+  const exportDisabled = !bridge.available || renderBlocked || (mode !== 'code' && !params) || exportBusy || plateBusy
   const dirty = mode === 'code' && renderedCode?.tabId === activeTab.id && code !== renderedCode.code
   const barOp = busyOps.find((op) => op.purpose === 'export' || op.purpose === 'plate') || busyOps[0]
-  const fitKey = mode === 'library' ? objectKey : `code:${activeTab.id}`
+  const fitKey = mode !== 'code' ? objectKey : `code:${activeTab.id}`
   const stats = preview?.stats
   const paramLabels = Object.fromEntries((object?.parameters || []).map((p) => [p.variable, p.label]))
 
@@ -649,7 +687,7 @@ export default function App() {
     <div className="app">
       <h1 className="sr-only">OrcaCAD</h1>
       <a className="skip-link" href="#stage">Skip to preview</a>
-      {mode === 'library' && <a className="skip-link" href="#params-title">Skip to parameters</a>}
+      {mode !== 'code' && <a className="skip-link" href="#params-title">Skip to parameters</a>}
       <a className="skip-link" href="#export-actions">Skip to export</a>
       <header className="topbar">
         <div className="brand">
@@ -657,10 +695,10 @@ export default function App() {
           <div className="brand-text"><strong>OrcaCAD</strong><span>Parametric CAD</span></div>
         </div>
         <div className="segmented mode-switch" aria-label="Workspace">
-          {[['library', 'Library'], ['code', 'Code']].map(([key, label]) => (
+          {[['library', 'Library', 'library'], ['configure', 'Configure', 'settings'], ['code', 'Code', 'code']].map(([key, label, icon]) => (
             <button key={key} type="button" aria-pressed={mode === key}
               className={mode === key ? 'is-active' : ''} onClick={() => setMode(key)}>
-              <Icon name={key} size={16} /><span>{label}</span>
+              <Icon name={icon} size={16} /><span>{label}</span>
             </button>
           ))}
         </div>
@@ -702,11 +740,11 @@ export default function App() {
         </div>
       </header>
 
-      <main className={`workspace workspace-${mode}`} style={mode === 'library' ? { '--side-w': `${sidebarWidth}px` } : undefined}>
-        <aside className={`panel sidebar sidebar-${mode}`} aria-label={mode === 'library' ? 'Model library' : 'Code editor'}>
-          {mode === 'library' ? (
+      <main className={`workspace workspace-${mode}`} style={mode !== 'code' ? { '--side-w': `${sidebarWidth}px` } : undefined}>
+        <aside className={`panel sidebar sidebar-${mode}`} aria-label={mode === 'code' ? 'Code editor' : mode === 'configure' ? 'Model parameters' : 'Model library'}>
+          {mode !== 'code' ? (
             <>
-              <div className="sidebar-block library">
+              {mode === 'library' && (<div className="sidebar-block library">
                 <div className="library-head">
                   <label className="search">
                     <Icon name="search" size={16} />
@@ -753,6 +791,11 @@ export default function App() {
                             onClick={() => setFavorites((list) => toggleKey(list, key))}>
                             <Icon name="star" size={13} />
                           </button>
+                          <button type="button" className="object-gear"
+                            aria-label={`Configure ${meta.label}`} title={`Configure ${meta.label}`}
+                            onClick={() => { setObjectKey(key); setRecent((list) => rememberKey(list, key)); setAttrib(null); setMode('configure') }}>
+                            <Icon name="settings" size={13} />
+                          </button>
                           {credit && (
                             <button type="button" className="object-attrib"
                               aria-expanded={attrib?.key === key}
@@ -776,7 +819,7 @@ export default function App() {
                     )}
                   </div>
                 </div>
-              </div>
+              </div>)}
               <div className="sidebar-block params">
                 <div className="section-head">
                   <div>
@@ -873,6 +916,11 @@ export default function App() {
                     {Object.entries(EXAMPLES).map(([key, example]) => <option key={key} value={key}>{example.label}</option>)}
                   </select>
                 </div>
+                <input ref={importRef} type="file" accept=".scad,text/plain" hidden onChange={onImportFile} />
+                <button type="button" className="icon-btn" title="Import a .scad file" aria-label="Import a .scad file"
+                  onClick={() => importRef.current?.click()}><Icon name="upload" /></button>
+                <button type="button" className="icon-btn" title="Copy code" aria-label="Copy code"
+                  onClick={copyCode}><Icon name="copy" /></button>
                 <label className="check" title="Render automatically shortly after you stop typing">
                   <input type="checkbox" checked={autoRender} onChange={(e) => setAutoRender(e.target.checked)} />
                   <span>Auto</span>
@@ -918,7 +966,7 @@ export default function App() {
           )}
         </aside>
 
-        {mode === 'library' && (
+        {mode !== 'code' && (
           <div className="sidebar-resizer" role="separator" aria-orientation="vertical" tabIndex={0}
             aria-label="Resize model list" title="Drag to resize"
             aria-valuenow={sidebarWidth} aria-valuemin={SIDEBAR_MIN} aria-valuemax={SIDEBAR_MAX}
@@ -942,6 +990,8 @@ export default function App() {
               <button type="button" className="icon-btn" title="Fit model" aria-label="Fit model" onClick={() => viewport.current?.fit()}>
                 <Icon name="fit" /><span className="tb-label">Fit</span>
               </button>
+              <button type="button" className="icon-btn" title="Reset view to isometric" aria-label="Reset view"
+                onClick={() => viewport.current?.reset()}><Icon name="reset" /><span className="tb-label">Reset</span></button>
               <span className="toolbar-sep" />
               <button type="button" className="icon-btn" title="Save a PNG snapshot" aria-label="Save a PNG snapshot"
                 onClick={saveSnapshot}><Icon name="camera" /></button>

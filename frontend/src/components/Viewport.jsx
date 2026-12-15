@@ -88,6 +88,10 @@ function mount({ THREE, OrbitControls }, el, { setNote, setMeasure, onCamera }) 
     next.dampingFactor = 0.12
     next.screenSpacePanning = true
     next.zoomToCursor = true
+    // Stop just short of both poles: OrbitControls flips the up axis at the
+    // exact pole, which leaves the model upside down or spinning.
+    next.minPolarAngle = 0.05
+    next.maxPolarAngle = Math.PI - 0.05
     if (activeCamera.isOrthographicCamera) {
       next.minZoom = 0.00001
       next.maxZoom = 10000
@@ -257,6 +261,7 @@ function mount({ THREE, OrbitControls }, el, { setNote, setMeasure, onCamera }) 
   const setView = (name, radius = state.radius) => {
     const view = VIEWS[name] || VIEWS.iso
     const dir = name ? new Vector3(...view.dir).normalize() : camera.position.clone().sub(controls.target).normalize()
+    if (dir.lengthSq() === 0) dir.set(...VIEWS.iso.dir).normalize()
     const fovV = (camera.isOrthographicCamera ? 35 : camera.fov) * Math.PI / 180
     const fovH = 2 * Math.atan(Math.tan(fovV / 2) * aspect)
     const distance = radius / Math.sin(Math.min(fovV, fovH) / 2) * 1.04
@@ -367,7 +372,8 @@ function mount({ THREE, OrbitControls }, el, { setNote, setMeasure, onCamera }) 
     api: {
       setMesh,
       setView: (name) => setView(name),
-      fit: () => setView('iso'),
+      fit: () => setView(null),
+      reset: () => setView('iso'),
       orbitKey: (azimuth, polar) => {
         resumeOrbit()
         const offset = camera.position.clone().sub(controls.target)
@@ -477,6 +483,7 @@ export const Viewport = forwardRef(function Viewport({ mesh, fitKey, camera, mea
   useImperativeHandle(ref, () => ({
     setView: (name) => api.current?.setView(name),
     fit: () => api.current?.fit(),
+    reset: () => api.current?.reset(),
     snapshot: () => api.current?.snapshot() || null,
   }), [])
 
@@ -497,6 +504,7 @@ export const Viewport = forwardRef(function Viewport({ mesh, fitKey, camera, mea
     else if (event.key === '+' || event.key === '=') api.current?.zoomStep(1.25)
     else if (event.key === '-') api.current?.zoomStep(0.8)
     else if (event.key === '0') api.current?.fit()
+    else if (event.key === 'r' || event.key === 'R') api.current?.reset()
     else return
     setHintDismissed(true)
     event.preventDefault()
@@ -505,7 +513,7 @@ export const Viewport = forwardRef(function Viewport({ mesh, fitKey, camera, mea
   return (
     <div className={`viewport${dimmed ? ' is-dimmed' : ''}`} ref={host} role="region" aria-roledescription="3D viewport" tabIndex={0}
       onKeyDown={onViewportKeyDown}
-      aria-label="3D model preview. Drag to rotate, right-drag to pan, scroll to zoom. Arrow keys rotate, plus and minus zoom, 0 fits the model.">
+      aria-label="3D model preview. Drag to rotate, right-drag to pan, scroll to zoom. Arrow keys rotate, plus and minus zoom, 0 fits the model, R resets the view.">
       {/* never render a text node here: React would wipe the imperatively added canvas */}
       {note ? <div className="viewport-note">{note}</div> : null}
       {measure && measureText ? <div className="viewport-measure" role="status">{measureText}</div> : null}

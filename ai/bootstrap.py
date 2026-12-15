@@ -296,24 +296,70 @@ def _verify_pi(root: Path) -> Path:
     return cli
 
 
+def _valid_runtime(install: Path, artifact: NodeArtifact) -> tuple[Path, Path] | None:
+    """A complete pinned Node.js + Pi tree without trusting a marker file."""
+    node = _node_executable(install / "runtime", artifact)
+    if not node.is_file():
+        return None
+    try:
+        cli = _pi_cli(install)
+        package = json.loads((pi_package_root(cli) / "package.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, FileNotFoundError, RuntimeError):
+        return None
+    if not cli.is_file() or package.get("version") != PI_VERSION:
+        return None
+    return node, cli
+
+
+def _record_install(destination: Path, target: Path, artifact: NodeArtifact) -> None:
+    """Best-effort marker/pointer write; an adoptable tree still works read-only."""
+    marker = {"node": NODE_VERSION, "pi": PI_VERSION, "artifact": artifact.filename,
+              "sha256": artifact.sha256}
+    try:
+        (target / "install.json").write_text(json.dumps(marker, sort_keys=True), encoding="utf-8")
+        (target / "install.json").chmod(0o600)
+        pointer = destination / "current.json"
+        pointer_tmp = pointer.with_name(pointer.name + ".tmp")
+        pointer_tmp.write_text(json.dumps({"runtime": target.name}), encoding="utf-8")
+        os.replace(pointer_tmp, pointer)
+    except OSError:
+        pass
+
+
 def _installed(root: Path, artifact: NodeArtifact) -> dict[str, Any] | None:
     try:
         current = json.loads((root / "current.json").read_text(encoding="utf-8"))
         name = current["runtime"]
         if not isinstance(name, str) or not name.startswith("runtime-") or Path(name).name != name:
-            return None
+            raise ValueError("invalid current runtime")
         install = root / name
         marker = json.loads((install / "install.json").read_text(encoding="utf-8"))
-        node = _node_executable(install / "runtime", artifact)
-        cli = _pi_cli(install)
-        if marker.get("node") != NODE_VERSION or marker.get("pi") != PI_VERSION or not node.is_file() or not cli.is_file():
-            return None
-        package = json.loads((pi_package_root(cli) / "package.json").read_text(encoding="utf-8"))
-        if package.get("version") != PI_VERSION:
-            return None
-        return {"node": str(node), "pi": str(cli), "node_version": NODE_VERSION, "pi_version": PI_VERSION}
+        if marker.get("node") != NODE_VERSION or marker.get("pi") != PI_VERSION:
+            raise ValueError("stale marker")
+        found = _valid_runtime(install, artifact)
+        if found is None:
+            raise ValueError("incomplete runtime")
+        return {"node": str(found[0]), "pi": str(found[1]),
+                "node_version": NODE_VERSION, "pi_version": PI_VERSION}
     except (OSError, ValueError, KeyError, TypeError):
+        pass
+    # Adopt a manually restored or crash-renamed fixed target even when its
+    # marker/pointer is missing (issue #4 workarounds extracted by hand).
+    target = root / f"runtime-{NODE_VERSION}-pi-{PI_VERSION}"
+    found = _valid_runtime(target, artifact)
+    if found is None:
         return None
+    _record_install(root, target, artifact)
+    return {"node": str(found[0]), "pi": str(found[1]),
+            "node_version": NODE_VERSION, "pi_version": PI_VERSION}
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def ensure_ai(*, root: str | os.PathLike[str] | None = None, system: str | None = None,
@@ -332,14 +378,36 @@ def ensure_ai(*, root: str | os.PathLike[str] | None = None, system: str | None 
         if installed := _installed(destination, artifact):
             return installed
         destination.mkdir(parents=True, exist_ok=True)
+        # Remove staging folders left behind by older releases (random
+        # `.install-XXXX` names) so a retry starts from a clean cache.
+        for stale in destination.glob(".install-*"):
+            if stale != destination / ".install":
+                shutil.rmtree(stale, ignore_errors=True)
         # A fixed staging path, so the npm command line is byte-identical on
         # every attempt and OrcaSlicer's per-command grant covers all of them.
         staging = destination / ".install"
-        shutil.rmtree(staging, ignore_errors=True)
-        staging.mkdir()
-        archive = staging / artifact.filename
         try:
-            _download(artifact, archive, opener, cancelled, report)
+            staging.mkdir(parents=True, exist_ok=True)
+            archive = staging / artifact.filename
+            # Resume after a killed attempt only when the downloaded archive is
+            # still intact; anything extracted is rebuilt from it.
+            reusable = False
+            if archive.is_file():
+                try:
+                    reusable = _sha256_file(archive) == artifact.sha256
+                except OSError:
+                    reusable = False
+            for leftover in list(staging.iterdir()):
+                if reusable and leftover == archive:
+                    continue
+                if leftover.is_dir():
+                    shutil.rmtree(leftover, ignore_errors=True)
+                else:
+                    leftover.unlink(missing_ok=True)
+            if not reusable:
+                _download(artifact, archive, opener, cancelled, report)
+            else:
+                report("Using the downloaded Node.js archive", 1.0)
             report("Installing Node.js", None)
             runtime = staging / "runtime"
             runtime.mkdir()
@@ -390,10 +458,7 @@ def ensure_ai(*, root: str | os.PathLike[str] | None = None, system: str | None 
             if target.exists():
                 shutil.rmtree(target)
             staging.rename(target)
-            pointer = destination / "current.json"
-            pointer_tmp = pointer.with_name(pointer.name + ".tmp")
-            pointer_tmp.write_text(json.dumps({"runtime": target.name}), encoding="utf-8")
-            os.replace(pointer_tmp, pointer)
+            _record_install(destination, target, artifact)
             report("Ready", 1.0)
             return {"node": str(target / "runtime" / artifact.platform_dir / ("node.exe" if artifact.key.startswith("win-") else "bin/node")),
                     "pi": str(target / "pi" / "node_modules" / "@earendil-works" / "pi-coding-agent" / "dist" / "bundle" / "cli.js"),

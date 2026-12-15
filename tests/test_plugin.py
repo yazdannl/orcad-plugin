@@ -362,6 +362,51 @@ def test_send_to_orca_reports_launch_failures(monkeypatch, tmp_path):
     assert launched == [["/missing/orca-slicer", str(tmp_path / "x.stl")]]
 
 
+def test_linux_fallback_accepts_single_instance_exit_255(monkeypatch, tmp_path):
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(orcad, "orca_open_command", lambda: ["/usr/bin/orca-slicer"])
+
+    class Child:
+        @staticmethod
+        def wait(timeout):
+            return 255
+
+    monkeypatch.setattr(orcad.subprocess, "Popen", lambda *args, **kwargs: Child())
+    result = orcad.send_to_orca(tmp_path / "part.stl")
+    assert result["ok"] and "single-instance forwarding path" in result["message"]
+
+
+def test_linux_xdg_fallback_gets_desktop_session_environment(monkeypatch, tmp_path):
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(orcad, "orca_open_command", lambda: None)
+    monkeypatch.setattr(scad, "gui_env", lambda: {"PATH": "/usr/bin", "WAYLAND_DISPLAY": "wayland-9"})
+    launched = []
+
+    class Child:
+        @staticmethod
+        def wait(timeout):
+            return 0
+
+    monkeypatch.setattr(orcad.subprocess, "Popen", lambda argv, **kw: launched.append((argv, kw)) or Child())
+    assert orcad.send_to_orca(tmp_path / "part.stl")["ok"] is True
+    argv, options = launched[0]
+    assert argv == ["xdg-open", str(tmp_path / "part.stl")]
+    assert options["env"]["WAYLAND_DISPLAY"] == "wayland-9"
+
+
+def test_open_folder_uses_desktop_session_environment(monkeypatch, tmp_path):
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(scad, "gui_env", lambda: {"PATH": "/usr/bin", "WAYLAND_DISPLAY": "wayland-9"})
+    launched = []
+    monkeypatch.setattr(orcad.subprocess, "Popen", lambda argv, **kw: launched.append((argv, kw)) or object())
+    folder = tmp_path / "exports"
+    orcad.open_folder(folder)
+    assert folder.is_dir()
+    argv, options = launched[0]
+    assert argv == ["xdg-open", str(folder)]
+    assert options["env"]["WAYLAND_DISPLAY"] == "wayland-9"
+
+
 def test_windows_fallback_uses_hidden_child_and_checks_exit(monkeypatch, tmp_path):
     class Child:
         def wait(self, timeout):

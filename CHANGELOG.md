@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.34 — Wayland, camera, Configure workspace and import (2026-12-15)
+
+- **Linux/Wayland handoff fixes (#5).** `Send to plate` accepts the `255` exit status of a second OrcaSlicer instance, and both `Open folder` and the `xdg-open` fallback receive the graphical session environment (`WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`, `DISPLAY`, etc.) while still excluding secrets and loader variables.
+
+- **Camera controls.** OrbitControls now stops short of both poles to prevent the flip/gimbal snap, **Fit** keeps the current viewing direction, and a new **Reset** button (or `R` in the viewport) restores the isometric view.
+
+- **Configure workspace.** A third top-level workspace shows the parameter panel without the library list, and a gear button on each model card jumps straight to it.
+
+- **Import and copy OpenSCAD.** Code mode can import a local `.scad` file into a tab (200 KB limit) and copy the current code with one click.
+
+- **AI setup hardening (#4).** Setup adopts an already restored/renamed runtime tree without markers, cleans old random staging folders, and reuses an intact downloaded archive after an interrupted attempt.
+
+- **Release tooling.** Added `packaging/local_check.sh` for a full local gate (pytest, frontend tests, native check, bundle check), plus documentation for updating the pinned Node/Pi runtime and host smoke tests.
+
 ## 0.9.33 — Code tabs and the Variables drawer (2026-12-14)
 
 - **Several files open at once in Code mode.** Each tab keeps its own code, undo history, scroll position, camera and variable values, and tabs survive a restart. Choosing an example opens it in a new tab, reuses the current tab when it holds nothing of yours, and asks before replacing one when all tabs are in use.

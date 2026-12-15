@@ -156,6 +156,40 @@ def test_bootstrap_download_checksum_atomic_install_and_reuse(tmp_path, monkeypa
     assert not list(tmp_path.glob(".install-*"))
 
 
+def test_bootstrap_adopts_fixed_runtime_without_markers(tmp_path, monkeypatch):
+    monkeypatch.setattr(bootstrap, "_system_pi", lambda: None)
+    artifact = bootstrap.artifact_for("win32", "x64")
+    target = tmp_path / f"runtime-{bootstrap.NODE_VERSION}-pi-{bootstrap.PI_VERSION}"
+    node = bootstrap._node_executable(target / "runtime", artifact)
+    node.parent.mkdir(parents=True)
+    node.write_bytes(b"node")
+    package_root = target / "pi/node_modules/@earendil-works/pi-coding-agent"
+    cli = package_root / "dist/bundle/cli.js"
+    cli.parent.mkdir(parents=True)
+    cli.write_text("// restored by hand", encoding="utf-8")
+    (package_root / "package.json").write_text(
+        json.dumps({"version": bootstrap.PI_VERSION}), encoding="utf-8")
+
+    paths = bootstrap.ensure_ai(root=tmp_path, system="win32", machine="x86_64",
+                                opener=lambda *_args, **_kwargs: pytest.fail("adopted install must not download"))
+
+    assert Path(paths["node"]) == node and Path(paths["pi"]) == cli
+    assert (target / "install.json").is_file()
+    assert json.loads((tmp_path / "current.json").read_text(encoding="utf-8")) == {"runtime": target.name}
+
+
+def test_bootstrap_cleans_old_random_staging_folders(tmp_path, monkeypatch):
+    monkeypatch.setattr(bootstrap, "_system_pi", lambda: None)
+    monkeypatch.setattr(bootstrap, "_run_install", lambda argv, env, cancel: pytest.fail("unexpected install"))
+    monkeypatch.setitem(bootstrap.NODE_HASHES, "win-x64", "0" * 64)
+    stale = tmp_path / ".install-1234-abcd"
+    stale.mkdir()
+    (stale / "junk").write_text("old", encoding="utf-8")
+    with pytest.raises(ValueError, match="checksum"):
+        bootstrap.ensure_ai(root=tmp_path, system="win32", machine="x86_64", opener=Server(fake_node_zip()))
+    assert not stale.exists()
+
+
 def test_download_cancellation_removes_partial_archive(tmp_path):
     artifact = bootstrap.artifact_for("win32", "x64")
     cancel = threading.Event()
