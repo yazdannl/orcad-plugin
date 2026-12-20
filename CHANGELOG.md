@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — Dedicated AI workspace
+
+- **AI has its own top-level tab.** The assistant moved out of the Code panel into a full-height **AI** workspace beside Library, Configure and Code. It shares the same open files and active code as Code mode: switching files or applying an AI edit updates the same buffers, and the live preview and export buttons work from the shared code. Code mode is now a clean editor + preview workspace again.
+- **A much richer AI chat.** A large chat column with a hero/suggestion starter, streamed Markdown prose, friendly OpenSCAD tool timeline, collapsible thinking, typing/streaming states, an auto-growing composer, jump-to-latest, and a shared-file context bar. Fenced code blocks are never shown in the AI tab — a “Code hidden in AI view” card links to the Code tab instead.
+- **Settings drawer.** Mode, provider, model, thinking level, Pi sign-in/API-key and custom endpoints now live in a slide-over drawer with the same auth prompts and provider management.
+- **Dev preview improvements.** `dev/serve.py` now streams thinking, Markdown and code fences so the AI workspace can be exercised locally.
+
 ## 0.10.0 — Pi compatibility, latest Pi install and audit permissions (2026-12-16)
 
 - **Any installed Pi version is supported.** OrcaCAD reuses the user's system Pi regardless of its version and has been verified with Pi 0.87.1, 1.8.0 and 1.10.0. The bundled OpenSCAD render extension now imports Pi's mapped `typebox` module, so it loads on both older and newer Pi releases.

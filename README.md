@@ -63,16 +63,21 @@ The Code tab shows the OpenSCAD editor, its render controls and the same live pr
 - **Output:** export **STL** or **3MF**, or **Send to plate**, which hands the
   STL to the running OrcaSlicer. The side panel shows dimensions, volume,
   triangle count, render time, recent exports and the OpenSCAD console.
-- **Library, Configure and Code workspaces:** browse the catalog, focus the
-  parameter panel from a card's gear button, or edit OpenSCAD directly. Code
-  mode can import a local `.scad` file as a new tab and copy the current code.
-  Viewport controls include standard views, Fit, Reset, measurement and PNG
-  snapshots.
+- **Library, Configure, Code and AI workspaces:** browse the catalog, focus the
+  parameter panel from a card's gear button, edit OpenSCAD directly, or open the
+  full-size AI chat workspace. Code mode can import a local `.scad` file as a new
+  tab and copy the current code. Viewport controls include standard views, Fit,
+  Reset, measurement and PNG snapshots.
 - **UI:** gradient styling that follows OrcaSlicer's light/dark theme. The
   layout adapts from wide desktop windows (three columns) through laptops
   (two columns) down to narrow windows (a single stacked column).
-- **AI assistant:** an optional integrated Pi agent in Code mode. It edits the
-  current `model.scad`, renders locally with OpenSCAD, and iterates on errors.
+- **AI assistant:** an optional Pi agent in its own **AI** workspace. The AI tab
+  shares the same open files and active code as Code mode, so edits land in the
+  shared buffers and render/export use the same model — but no source code is
+  shown in the AI tab (code blocks become a shortcut to Code). The chat renders
+  streamed Markdown, a tool timeline, collapsible thinking, prompt suggestions
+  and an AI settings drawer; changes can be reverted, reviewed in Code, and are
+  rendered locally with OpenSCAD to iterate on errors.
 
 ## Model catalog
 
@@ -115,7 +120,7 @@ dependencies** (`dependencies = []`). SpaceMouse navigation uses the optional
 [`hidapi`](https://github.com/trezor/cython-hidapi) package (imported as `hid`)
 only when enabled. OpenSCAD is provisioned on first use if
 needed; the AI runtime is optional and downloads only when you choose **Install
-pi** in the Code view.
+pi** in the AI workspace.
 
 The one hot loop - deduplicating a rendered model's vertices into a compact
 indexed mesh - also has a small C implementation that ships with the plugin
@@ -186,7 +191,7 @@ agent directory, and custom endpoint key files live under
 `%LOCALAPPDATA%\orcad/ai`, `~/Library/Caches/orcad/ai` or
 `$XDG_CACHE_HOME/orcad/ai` outside OrcaSlicer).
 
-In Code → Settings, choose **Use my pi setup** to reuse `~/.pi/agent`, or
+In AI → Settings, choose **Use my pi setup** to reuse `~/.pi/agent`, or
 **OrcaCAD-managed** for a separate account/configuration under the cache above.
 Managed setup supports Pi's built-in browser/device sign-in and API-key login
 (e.g. GitHub Copilot, Anthropic Claude Pro/Max, and OpenAI ChatGPT), plus Sign

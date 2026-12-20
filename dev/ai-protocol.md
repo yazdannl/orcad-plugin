@@ -76,8 +76,14 @@ runs at a time; prompts sent while work is active receive `ai_done` with
 
 ## Frontend behavior
 
-- Code view has the streamed chat, tool rows, Stop/New chat/Revert, and a settings
-  section for mode/provider/model, Pi sign-in/API key, and custom endpoints.
+- The AI assistant has its own top-level workspace beside Library, Configure and
+  Code. It shares the open code tabs and active file with Code mode: switching a
+  file or applying an AI edit updates the same buffers, and rendering/exporting
+  in the AI workspace uses the shared code. The AI chat itself never renders
+  source code: fenced blocks become a «Code hidden» card that opens Code.
+- The AI chat shows streamed Markdown prose, friendly tool timeline rows,
+  collapsible thinking, prompt suggestions, Stop/New chat/Revert, and a settings
+  drawer for mode/provider/model, Pi sign-in/API key, and custom endpoints.
 - Sign-in dialogs support Pi select/text/secret/manual-code prompts and transient
   authorization URL/device-code notices. Passwords and pasted redirect values are
   cleared from component state immediately after submission.
@@ -86,5 +92,6 @@ runs at a time; prompts sent while work is active receive `ai_done` with
 - Custom model discovery fills the form from the compatible endpoint's `/models`
   response. The backend validates endpoints, caps response size and refuses
   redirects.
-- On `ai_code`, replace editor text while preserving the pre-prompt source for
-  Revert. On successful `ai_done`, trigger the regular local OpenSCAD preview.
+- On `ai_code`, replace the shared tab's text while preserving the pre-prompt
+  source for Revert. On successful `ai_done`, trigger the regular local OpenSCAD
+  preview.

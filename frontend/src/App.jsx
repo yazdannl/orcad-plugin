@@ -98,7 +98,8 @@ function EnginePill({ engine, onDetails }) {
 export default function App() {
   const saved = useMemo(() => loadSettings(), [])
   const savedParams = useRef(saved.params && typeof saved.params === 'object' ? saved.params : {})
-  const [mode, setMode] = useState(saved.mode === 'code' ? 'code' : saved.mode === 'configure' ? 'configure' : 'library')
+  const [mode, setMode] = useState(() => (saved.mode === 'code' || saved.mode === 'configure' || saved.mode === 'ai' ? saved.mode : 'library'))
+  const codeMode = mode === 'code' || mode === 'ai'
   const [sidebarWidth, setSidebarWidth] = useState(() => clampSidebarWidth(saved.sidebarWidth, globalThis.innerWidth))
   const [objectKey, setObjectKey] = useState(() => (objectMeta(saved.objectKey) ? saved.objectKey : objectKeys()[0] || null))
   // Values are materialised per object, when its specification arrives, instead of
@@ -126,7 +127,6 @@ export default function App() {
   const aiRef = useRef(aiState)
   tabsRef.current = tabState
   aiRef.current = aiState
-  const [aiOpen, setAiOpen] = useState(saved.aiOpen !== false)
   const [varsOpen, setVarsOpen] = useState(saved.varsOpen !== false)
   const [varsWidth, setVarsWidth] = useState(() => clampVarsWidth(saved.varsWidth, NaN))
   const [aiConfigChoice, setAiConfigChoice] = useState(saved.aiConfig || null)
@@ -159,6 +159,7 @@ export default function App() {
   const latestPreview = useRef(0)
   const previewBlame = useRef(null)
   const opsRef = useRef({})
+  const aiDraft = useRef('')
 
   const object = objectKey ? objectMeta(objectKey) : null
   const params = objectKey ? paramsByObject[objectKey] ?? null : null
@@ -341,8 +342,8 @@ export default function App() {
   // ---- persistence --------------------------------------------------------
   useEffect(() => {
     // `code` (the active tab) is still written so an older OrcaCAD finds something to open.
-    saveSettings({ mode, objectKey, params: paramsByObject, quality, format, tabs, activeTab: activeTabId, code, autoRender, edges: view.edges, grid: view.grid, aiOpen, varsOpen, varsWidth, aiConfig: aiConfigChoice, sidebarWidth, favorites, recent, cameras })
-  }, [mode, objectKey, paramsByObject, quality, format, tabs, activeTabId, code, autoRender, view.edges, view.grid, aiOpen, varsOpen, varsWidth, aiConfigChoice, sidebarWidth, favorites, recent, cameras])
+    saveSettings({ mode, objectKey, params: paramsByObject, quality, format, tabs, activeTab: activeTabId, code, autoRender, edges: view.edges, grid: view.grid, varsOpen, varsWidth, aiConfig: aiConfigChoice, sidebarWidth, favorites, recent, cameras })
+  }, [mode, objectKey, paramsByObject, quality, format, tabs, activeTabId, code, autoRender, view.edges, view.grid, varsOpen, varsWidth, aiConfigChoice, sidebarWidth, favorites, recent, cameras])
 
   // ---- resizable sidebar ---------------------------------------------------
   const dragSidebar = useCallback((event) => {
@@ -413,17 +414,17 @@ export default function App() {
   }, [varsWidth])
 
   // ---- rendering ------------------------------------------------------------
-  const source = useCallback(() => (mode !== 'code'
-    ? (params ? { object: objectKey, params, name: exportName(objectKey, params) } : null)
-    : { code: withOverrides(code, codeVariables, overrides, { keepLines: true }), name: activeTab.name }),
-  [mode, objectKey, params, code, codeVariables, overrides, activeTab.name])
+  const source = useCallback(() => (codeMode
+    ? { code: withOverrides(code, codeVariables, overrides, { keepLines: true }), name: activeTab.name }
+    : (params ? { object: objectKey, params, name: exportName(objectKey, params) } : null)),
+  [codeMode, objectKey, params, code, codeVariables, overrides, activeTab.name])
 
   const requestPreview = useCallback(() => {
     const job = source()
     if (!bridge.available || !job) return
     const id = nextId.current++
     latestPreview.current = id
-    previewBlame.current = mode === 'code' ? { variables: codeVariables, vars: overrides } : null
+    previewBlame.current = codeMode ? { variables: codeVariables, vars: overrides } : null
     setPending({ id, message: 'Rendering…' })
     // The 3D viewer is only needed once something is being rendered, so it loads
     // while OpenSCAD runs instead of holding up the page.
@@ -432,23 +433,23 @@ export default function App() {
       setPending(null)
       setError({ message: 'Could not reach the plugin. Reopen the OrcaCAD tab and try again.', fields: {} })
     } else {
-      previewCode.current = mode === 'code' ? { id, tabId: activeTab.id, code } : null
+      previewCode.current = codeMode ? { id, tabId: activeTab.id, code } : null
     }
-  }, [quality, source, mode, codeVariables, overrides, activeTab.id, code])
+  }, [quality, source, codeMode, codeVariables, overrides, activeTab.id, code])
 
   // These effects are keyed on the render inputs on purpose (not on requestPreview's identity).
   useEffect(() => {
-    if (mode === 'code' || !params) return undefined
+    if (codeMode || !params) return undefined
     const timer = setTimeout(requestPreview, PREVIEW_DELAY)
     return () => clearTimeout(timer)
-  }, [mode, objectKey, params, quality])
+  }, [codeMode, objectKey, params, quality])
 
   useEffect(() => {
-    if (mode === 'code') requestPreview()
+    if (codeMode) requestPreview()
   }, [mode, quality, activeTabId])
 
   useEffect(() => {
-    if (mode !== 'code' || !autoRender) return undefined
+    if (!codeMode || !autoRender) return undefined
     const timer = setTimeout(requestPreview, AUTO_RENDER_DELAY)
     return () => clearTimeout(timer)
   }, [code])
@@ -462,7 +463,7 @@ export default function App() {
     if (lastOverrides.current === overridesKey) return undefined
     const sameTab = lastOverrides.current.split(':')[0] === activeTab.id
     lastOverrides.current = overridesKey
-    if (!sameTab || mode !== 'code') return undefined
+    if (!sameTab || !codeMode) return undefined
     const timer = setTimeout(requestPreview, AUTO_RENDER_DELAY)
     return () => clearTimeout(timer)
   }, [overridesKey])
@@ -630,7 +631,7 @@ export default function App() {
     const id = nextId.current++
     opsRef.current[id] = { purpose: 'snapshot', message: 'Saving PNG…' }
     setOps({ ...opsRef.current })
-    const name = mode !== 'code' ? exportName(objectKey, params) : activeTab.name
+    const name = codeMode ? activeTab.name : exportName(objectKey, params)
     if (!bridge.send({ type: 'save_png', id, name, data })) {
       delete opsRef.current[id]
       setOps({ ...opsRef.current })
@@ -673,13 +674,13 @@ export default function App() {
   useEffect(() => { if (shareOpen) shareRef.current?.focus() }, [shareOpen])
 
   const showVars = mode === 'code' && varsOpen
-  const renderBlocked = Boolean(error?.fields && Object.keys(error.fields).length) && mode !== 'code'
+  const renderBlocked = Boolean(error?.fields && Object.keys(error.fields).length) && !codeMode
   const exportBusy = busyOps.some((op) => op.purpose === 'export')
   const plateBusy = busyOps.some((op) => op.purpose === 'plate')
-  const exportDisabled = !bridge.available || renderBlocked || (mode !== 'code' && !params) || exportBusy || plateBusy
+  const exportDisabled = !bridge.available || renderBlocked || (!codeMode && !params) || exportBusy || plateBusy
   const dirty = mode === 'code' && renderedCode?.tabId === activeTab.id && code !== renderedCode.code
   const barOp = busyOps.find((op) => op.purpose === 'export' || op.purpose === 'plate') || busyOps[0]
-  const fitKey = mode !== 'code' ? objectKey : `code:${activeTab.id}`
+  const fitKey = codeMode ? `code:${activeTab.id}` : objectKey
   const stats = preview?.stats
   const paramLabels = Object.fromEntries((object?.parameters || []).map((p) => [p.variable, p.label]))
 
@@ -687,7 +688,8 @@ export default function App() {
     <div className="app">
       <h1 className="sr-only">OrcaCAD</h1>
       <a className="skip-link" href="#stage">Skip to preview</a>
-      {mode !== 'code' && <a className="skip-link" href="#params-title">Skip to parameters</a>}
+      {mode !== 'code' && mode !== 'ai' && <a className="skip-link" href="#params-title">Skip to parameters</a>}
+      {mode === 'ai' && <a className="skip-link" href="#ai-prompt-input">Skip to AI prompt</a>}
       <a className="skip-link" href="#export-actions">Skip to export</a>
       <header className="topbar">
         <div className="brand">
@@ -695,7 +697,7 @@ export default function App() {
           <div className="brand-text"><strong>OrcaCAD</strong><span>Parametric CAD</span></div>
         </div>
         <div className="segmented mode-switch" aria-label="Workspace">
-          {[['library', 'Library', 'library'], ['configure', 'Configure', 'settings'], ['code', 'Code', 'code']].map(([key, label, icon]) => (
+          {[['library', 'Library', 'library'], ['configure', 'Configure', 'settings'], ['code', 'Code', 'code'], ['ai', 'AI', 'sparkles']].map(([key, label, icon]) => (
             <button key={key} type="button" aria-pressed={mode === key}
               className={mode === key ? 'is-active' : ''} onClick={() => setMode(key)}>
               <Icon name={icon} size={16} /><span>{label}</span>
@@ -740,7 +742,14 @@ export default function App() {
         </div>
       </header>
 
-      <main className={`workspace workspace-${mode}`} style={mode !== 'code' ? { '--side-w': `${sidebarWidth}px` } : undefined}>
+      <main className={`workspace workspace-${mode}`} style={!codeMode ? { '--side-w': `${sidebarWidth}px` } : undefined}>
+        {mode === 'ai' ? (
+          <AiPanel state={aiState} dispatch={dispatchAI} code={code} tabId={activeTab.id}
+            tabs={tabs} activeTabId={activeTabId} onSelectTab={selectTab} draftRef={aiDraft}
+            configChoice={aiConfigChoice} onConfigChoice={setAiConfigChoice}
+            onRevert={revertAiRun} onRender={() => setRenderTick((n) => n + 1)}
+            onOpenCode={() => setMode('code')} sendMessage={bridge.send} />
+        ) : (
         <aside className={`panel sidebar sidebar-${mode}`} aria-label={mode === 'code' ? 'Code editor' : mode === 'configure' ? 'Model parameters' : 'Model library'}>
           {mode !== 'code' ? (
             <>
@@ -949,24 +958,18 @@ export default function App() {
               )}
               <CodeEditor ref={codeEditorRef} docId={activeTab.id} docIds={tabs.map((tab) => tab.id)} value={code}
                 onChange={setActiveCode} onRun={requestPreview} errorLine={error?.line} />
-              <div className="ai-toggle-row">
+              <div className="code-foot-row">
                 <p className="code-hint">
                   <kbd>Ctrl</kbd>+<kbd>Enter</kbd> renders. <kbd>Tab</kbd> indents a selection. <code>include &lt;src/…&gt;</code> loads the bundled Gridfinity library.
                 </p>
                 {dirty && <span className="dirty-badge">Edited — not rendered</span>}
-                <button type="button" className="btn btn-sm btn-accent" aria-expanded={aiOpen}
-                  aria-controls="ai-panel" onClick={() => setAiOpen((open) => !open)}>
-                  <Icon name="sparkles" size={15} /><span>{aiOpen ? 'Hide AI' : 'AI'}</span>
-                </button>
               </div>
-              {aiOpen && <AiPanel state={aiState} dispatch={dispatchAI} code={code} tabId={activeTab.id}
-                configChoice={aiConfigChoice} onConfigChoice={setAiConfigChoice} onRevert={revertAiRun}
-                onRender={() => setRenderTick((n) => n + 1)} sendMessage={bridge.send} />}
             </div>
           )}
         </aside>
+        )}
 
-        {mode !== 'code' && (
+        {!codeMode && (
           <div className="sidebar-resizer" role="separator" aria-orientation="vertical" tabIndex={0}
             aria-label="Resize model list" title="Drag to resize"
             aria-valuenow={sidebarWidth} aria-valuemin={SIDEBAR_MIN} aria-valuemax={SIDEBAR_MAX}

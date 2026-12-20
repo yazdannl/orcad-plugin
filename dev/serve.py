@@ -112,20 +112,32 @@ def install_mock_ai():
 def run_mock_prompt(run_id, initial_code):
     global ai_busy_id
     try:
-        for delta in ("I’ll make a simple centered cylinder ", "and keep the model editable in OpenSCAD."):
-            time.sleep(0.35)
+        def cancelled():
             with ai_lock:
-                cancelled = run_id in ai_cancelled
-            if cancelled:
+                return run_id in ai_cancelled
+
+        for delta in ("Planning the dimensions and checking the print orientation… ",
+                      "a centered cylinder is a clean, printable manifold solid."):
+            time.sleep(0.25)
+            if cancelled():
+                post({"type": "ai_done", "id": run_id, "ok": False, "error": "aborted", "code": initial_code})
+                return
+            post({"type": "ai_event", "id": run_id, "kind": "thinking", "delta": delta})
+        for delta in ("I’ll make a **centered parametric cylinder** ",
+                      "with a clean, printable profile.\n\n",
+                      "- Height and diameter stay editable at the top\n",
+                      "- `$fn = 48` keeps the curve smooth\n\n",
+                      "```openscad\n$fn = 48;\n\ncylinder(h = 24, d = 32, center = true);\n```\n\n",
+                      "The shared file is updated and ready to review in the **Code** tab."):
+            time.sleep(0.25)
+            if cancelled():
                 post({"type": "ai_done", "id": run_id, "ok": False, "error": "aborted", "code": initial_code})
                 return
             post({"type": "ai_event", "id": run_id, "kind": "text", "delta": delta})
         post({"type": "ai_event", "id": run_id, "kind": "tool", "call_id": f"render-{run_id}",
-              "name": "render_openscad", "phase": "start", "summary": "Checking the generated model"})
-        time.sleep(0.3)
-        with ai_lock:
-            cancelled = run_id in ai_cancelled
-        if cancelled:
+              "name": "render_openscad", "phase": "start", "summary": "Render OpenSCAD"})
+        time.sleep(0.4)
+        if cancelled():
             post({"type": "ai_done", "id": run_id, "ok": False, "error": "aborted", "code": initial_code})
             return
         post({"type": "ai_event", "id": run_id, "kind": "tool", "call_id": f"render-{run_id}",
