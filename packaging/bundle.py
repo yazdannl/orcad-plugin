@@ -184,20 +184,22 @@ def check() -> int:
     if not DIST.is_file() or DIST.read_text(encoding="utf-8") != fresh:
         problems.append("frontend/dist/index.html is stale")
     current = TARGET.read_text(encoding="utf-8")
-    if render_target(current, fresh) != current:
-        detail = []
-        try:
-            changed = stale_members(archive_members(embedded_blob(current, "_EMBEDDED_BACKEND")),
-                                    archive_members(fresh_archive))
-        except (KeyError, zipfile.BadZipFile) as error:
-            detail = [f"backend blob unreadable: {error}"]
-        else:
-            detail = [f"{len(changed)} backend file(s) differ: {', '.join(changed[:5]) or 'none by content'}"]
-            detail.append("frontend blob differs" if _blob(fresh.encode("utf-8")) !=
-                          _blob(embedded_blob(current, "_EMBEDDED_FRONTEND")) else "frontend blob matches")
-            detail.append("icon blob differs" if _blob(ICON.read_bytes()) !=
-                          _blob(embedded_blob(current, "_EMBEDDED_ICON")) else "icon blob matches")
-        problems.append("orcad.py embedded blobs are stale: " + "; ".join(detail))
+    # Compare the decoded payloads, not the compressed blob strings: different
+    # zlib implementations (for example CPython 3.14's zlib-ng vs 3.13's zlib)
+    # produce different compressed bytes for identical content.
+    try:
+        changed = stale_members(archive_members(embedded_blob(current, "_EMBEDDED_BACKEND")),
+                                archive_members(fresh_archive))
+        frontend_stale = embedded_blob(current, "_EMBEDDED_FRONTEND") != fresh.encode("utf-8")
+        icon_stale = embedded_blob(current, "_EMBEDDED_ICON") != ICON.read_bytes()
+    except (KeyError, zipfile.BadZipFile, ValueError, OSError, SystemExit) as error:
+        problems.append(f"orcad.py embedded blobs are unreadable: {error}")
+    else:
+        if changed or frontend_stale or icon_stale:
+            detail = [f"{len(changed)} backend file(s) differ: {', '.join(changed[:5]) or 'none by content'}",
+                      "frontend blob differs" if frontend_stale else "frontend blob matches",
+                      "icon blob differs" if icon_stale else "icon blob matches"]
+            problems.append("orcad.py embedded blobs are stale: " + "; ".join(detail))
     for problem in problems:
         print(f"error: {problem}; run `python3 packaging/bundle.py`", file=sys.stderr)
     return 1 if problems or crlf else 0
