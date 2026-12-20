@@ -2,6 +2,7 @@
 
 ## Unreleased — Dedicated AI workspace
 
+- **Whole-app UI redesign.** Replaced the neon gradient/glow styling with a flat graphite-and-mint precision-workshop system across Library, Configure, Code and AI. The topbar is compact and single-row on laptops, the library uses dense row cards with neutral preview tiles instead of oversized square cards, the output panel reads like a spec sheet, sliders/inputs/editor/stage/console/dialogs are calmer and higher-contrast, and the light theme matches. Updated the in-app logo, README logo/mark and the OrcaSlicer tab icon to a flat mark.
 - **AI has its own top-level tab.** The assistant moved out of the Code panel into a full-height **AI** workspace beside Library, Configure and Code. It shares the same open files and active code as Code mode: switching files or applying an AI edit updates the same buffers, and the live preview and export buttons work from the shared code. Code mode is now a clean editor + preview workspace again.
 - **A much richer AI chat.** A large chat column with a hero/suggestion starter, streamed Markdown prose, friendly OpenSCAD tool timeline, collapsible thinking, typing/streaming states, an auto-growing composer, jump-to-latest, and a shared-file context bar. Fenced code blocks are never shown in the AI tab — a “Code hidden in AI view” card links to the Code tab instead.
 - **Settings drawer.** Mode, provider, model, thinking level, Pi sign-in/API-key and custom endpoints now live in a slide-over drawer with the same auth prompts and provider management.

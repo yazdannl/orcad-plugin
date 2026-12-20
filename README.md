@@ -68,7 +68,9 @@ The Code tab shows the OpenSCAD editor, its render controls and the same live pr
   full-size AI chat workspace. Code mode can import a local `.scad` file as a new
   tab and copy the current code. Viewport controls include standard views, Fit,
   Reset, measurement and PNG snapshots.
-- **UI:** gradient styling that follows OrcaSlicer's light/dark theme. The
+- **UI:** a flat graphite-and-mint workshop theme that follows OrcaSlicer's
+  light/dark mode, with a compact workspace bar, dense library rows, a
+  spec-sheet readout, crisp code/stage surfaces and matching app icon. The
   layout adapts from wide desktop windows (three columns) through laptops
   (two columns) down to narrow windows (a single stacked column).
 - **AI assistant:** an optional Pi agent in its own **AI** workspace. The AI tab

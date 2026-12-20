@@ -773,7 +773,7 @@ export default function App() {
                       </button>
                     )}
                   </div>
-                  <p className="result-count muted">{counts.shown} of {counts.total} models</p>
+                  <p className="result-count muted">{counts.shown === counts.total ? `${counts.total} models` : `${counts.shown} of ${counts.total} models`}</p>
                 </div>
                 <div className="object-scroll" role="group" aria-label="Models" tabIndex={0}>
                   <div className="object-list">

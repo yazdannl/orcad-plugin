@@ -9,7 +9,7 @@ import { openScadHighlighting, openScadLanguage } from '../openscadLanguage.js'
 const editorTheme = EditorView.theme({
   '&': { height: '100%', backgroundColor: 'transparent', color: 'var(--text)' },
   '&.cm-focused': { outline: 'none' },
-  '.cm-scroller': { overflow: 'auto', fontFamily: 'var(--mono)', lineHeight: '1.6' },
+  '.cm-scroller': { overflow: 'auto', fontFamily: 'var(--mono)', lineHeight: '1.62' },
   '.cm-content': { padding: '10px 12px', caretColor: 'var(--focus)' },
   '.cm-cursor': { borderLeftColor: 'var(--focus)' },
   '.cm-activeLine': { backgroundColor: 'rgba(148, 163, 184, .07)' },

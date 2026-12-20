@@ -70,16 +70,9 @@ export function Icon({ name, size = 18, className = '' }) {
 export function Logo() {
   return (
     <svg className="logo" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-      <defs>
-        <linearGradient id="orcad-logo" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#2dd4bf" />
-          <stop offset=".55" stopColor="#22d3ee" />
-          <stop offset="1" stopColor="#818cf8" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="9" fill="url(#orcad-logo)" />
-      <path d="M16 6.5 24.5 11v10L16 25.5 7.5 21V11Z" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M7.5 11 16 15.5 24.5 11M16 15.5v10" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round" opacity=".85" />
+      <rect width="32" height="32" rx="8" fill="var(--accent-fill)" />
+      <path d="M16 6.5 24.5 11v10L16 25.5 7.5 21V11Z" fill="none" stroke="var(--accent-ink)" strokeWidth="1.9" strokeLinejoin="round" />
+      <path d="M7.5 11 16 15.5 24.5 11M16 15.5v10" fill="none" stroke="var(--accent-ink)" strokeWidth="1.9" strokeLinejoin="round" opacity=".68" />
     </svg>
   )
 }
