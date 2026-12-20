@@ -1,13 +1,14 @@
 import { mkdir, chmod, readFile, rm } from "node:fs/promises";
-import { resolve, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { resolve, join, dirname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createInterface } from "node:readline";
 
 const packageRoot = resolve(process.argv[2]);
-const agentDir = resolve(process.argv[3]);
-// The action travels in a fixed file so this command line never changes; see
-// PiAgent._auth_helper_command.
-const requestPath = join(agentDir, "auth-request.json");
+// ORCAD_PI_AGENT_DIR selects system (~/.pi/agent) or orcad-managed storage
+// without changing the command line; the request file lives beside this script
+// inside orcad's data root, where OrcaSlicer's plugin audit allows writes.
+const agentDir = resolve(process.env.ORCAD_PI_AGENT_DIR || process.argv[3]);
+const requestPath = join(dirname(fileURLToPath(import.meta.url)), "auth-request.json");
 let request = {};
 try {
   request = JSON.parse(await readFile(requestPath, "utf8"));

@@ -353,14 +353,6 @@ def ai_process_commands(root: str | os.PathLike[str]) -> list[list[str]]:
     be declared up front just like the render command.
     """
     root = Path(root)
-    source = "pi"
-    try:
-        values = json.loads((root / "config.json").read_text(encoding="utf-8"))
-        if isinstance(values, dict) and values.get("source") in ("managed", "key"):
-            source = str(values.get("source"))
-    except (OSError, ValueError, TypeError):
-        pass
-
     discovered: list[tuple[str, str, str]] = []
     seen_packages: set[str] = set()
     node, candidates = _system_pi_locations()
@@ -380,11 +372,13 @@ def ai_process_commands(root: str | os.PathLike[str]) -> list[list[str]]:
     if not discovered and managed:
         discovered.append(managed)
 
-    agent_dir = Path.home() / ".pi" / "agent" if source == "pi" else root / "private-agent"
     commands: list[list[str]] = []
     for node_path, cli_path, package_root in discovered:
         commands.append(_pi_rpc_command(node_path, cli_path, root))
-        commands.append([node_path, str(root / "pi_auth_helper.mjs"), package_root, str(agent_dir)])
+        # The helper reads its agent directory from ORCAD_PI_AGENT_DIR (and its
+        # request file from its own folder), so this command line is identical
+        # for system and managed agent storage and never changes on a mode switch.
+        commands.append([node_path, str(root / "pi_auth_helper.mjs"), package_root, str(root)])
 
     if not system_found:
         try:

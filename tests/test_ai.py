@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import stat
+import subprocess
 import sys
 import threading
 import time
@@ -160,7 +161,7 @@ def test_ai_process_commands_match_the_worker_command_lines(tmp_path, monkeypatc
         "--no-themes", "--no-approve", "--system-prompt", str(root / "system-prompt.md")]
     assert commands[1] == [
         str(node), str(root / "pi_auth_helper.mjs"), str(package_root),
-        str(Path.home() / ".pi" / "agent")]
+        str(root)]
     assert len(commands) == 2
 
 
@@ -361,6 +362,39 @@ def _bare_agent(tmp_path):
                                 openscad=lambda: "/opt/openscad", child_env=lambda: {})
 
 
+def test_spawn_piped_avoids_targetless_open_audit_events(tmp_path):
+    """PIPE channels make CPython io.open(fd), an undeclarable audited `open`."""
+    repo = Path(__file__).resolve().parents[1]
+    snippet = f"""
+import json, os, sys
+from pathlib import Path
+sys.path.insert(0, {str(repo)!r})
+import ai.agent as agent
+seen = []
+recording = [True]
+def hook(event, args):
+    if recording[0] and event == "open":
+        path = args[0] if args else None
+        if path is None or isinstance(path, int):
+            seen.append(repr(path))
+sys.addaudithook(hook)
+process, in_fd, out_fd = agent._spawn_piped(
+    [sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.readline()); sys.stdout.buffer.flush()"],
+    cwd=Path.cwd(), env=dict(os.environ))
+agent._write_all(in_fd, b"ok\\n")
+lines = list(agent._read_lines(out_fd))
+agent._close_fd(in_fd)
+process.wait(timeout=10)
+recording[0] = False
+sys.stdout.write(json.dumps({{"lines": [line.decode() for line in lines], "targetless_open": seen}}))
+"""
+    result = subprocess.run([sys.executable, "-c", snippet], cwd=tmp_path, capture_output=True, text=True,
+                            check=True, timeout=30)
+    payload = json.loads(result.stdout)
+    assert payload["lines"] == ["ok"]
+    assert payload["targetless_open"] == []
+
+
 def test_the_process_command_line_never_changes_with_the_model(tmp_path):
     """One audited command line: the model is selected over RPC, not in argv."""
     instance = _bare_agent(tmp_path)
@@ -395,8 +429,10 @@ def test_the_auth_helper_command_line_never_changes(tmp_path):
     first = instance._auth_helper_command(paths, agent_dir, "login", "openai", "oauth")
     second = instance._auth_helper_command(paths, agent_dir, "logout", "", "")
     assert first == second, "the action travels in a file, the command line stays fixed"
-    assert json.loads((agent_dir / "auth-request.json").read_text(encoding="utf-8")) == {
+    assert first[-1] == str(instance.root)
+    assert json.loads((instance.root / "auth-request.json").read_text(encoding="utf-8")) == {
         "action": "logout", "provider": "", "auth_type": ""}
+    assert not (agent_dir / "auth-request.json").exists()
 
 
 def test_rpc_events_map_text_thinking_tool_and_changed_code(tmp_path, monkeypatch):

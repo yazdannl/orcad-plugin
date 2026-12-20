@@ -286,7 +286,9 @@ def test_engine_less_permission_declaration_includes_dmg_setup_processes(monkeyp
 
     assert declared["threading"] is True
     assert declared["network"] == ["https://example.invalid/snapshots/"]
-    assert declared["process"] == ["/usr/bin/hdiutil", "/usr/bin/ditto", repr(["/usr/bin/node", "/opt/pi/cli.js"])]
+    assert declared["process"] == [
+        "/usr/bin/hdiutil", "/usr/bin/ditto",
+        orcad._process_permission_target(["/usr/bin/node", "/opt/pi/cli.js"])]
     assert declared["fs_read"] == ["/opt/pi/package.json"]
 
 
@@ -324,6 +326,26 @@ def test_the_declared_render_command_is_the_one_the_runner_executes(tmp_path, mo
     assert executed[0] == ast.literal_eval(declared["process"][0])
     # 2026.11-RC0 is an official release: the compiled-out --enable flag must not appear.
     assert "--enable=textmetrics" not in executed[0]
+
+
+def test_process_permission_target_matches_the_popen_audit_target(tmp_path):
+    """OrcaSlicer matches process grants against str(audit args[1]) for Popen."""
+    command = [sys.executable, "-c", "pass"]
+    seen = []
+    recording = [False]
+
+    def hook(event, args):
+        if recording[0] and event == "subprocess.Popen":
+            seen.append(args)
+
+    sys.addaudithook(hook)
+    recording[0] = True
+    try:
+        subprocess.run(command, cwd=tmp_path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+    finally:
+        recording[0] = False
+    assert len(seen) == 1
+    assert orcad._process_permission_target(command) == str(seen[0][1])
 
 
 def test_large_meshes_switch_to_32_bit_indices(monkeypatch):

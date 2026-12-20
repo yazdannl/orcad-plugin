@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
@@ -68,6 +69,75 @@ def _atomic_write(path: Path, data: bytes, mode: int = 0o600) -> None:
         os.chmod(path, mode)
     finally:
         temp.unlink(missing_ok=True)
+
+
+def _close_fd(fd: int | None) -> None:
+    if fd is None:
+        return
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+
+
+def _write_all(fd: int, data: bytes) -> None:
+    view = memoryview(data)
+    while view:
+        written = os.write(fd, view)
+        if written <= 0:
+            raise OSError("pipe closed")
+        view = view[written:]
+
+
+def _read_lines(fd: int):
+    """Yield newline-delimited records from a pipe descriptor without fdopen().
+
+    Wrapping a pipe descriptor with io.open()/os.fdopen() raises a targetless
+    `open` audit event, which OrcaSlicer's plugin audit denies on worker threads
+    (a targetless event cannot be declared up front). Raw os.read() does not.
+    """
+    buffer = b""
+    while True:
+        try:
+            chunk = os.read(fd, 65536)
+        except OSError:
+            break
+        if not chunk:
+            break
+        buffer += chunk
+        while True:
+            newline = buffer.find(b"\n")
+            if newline < 0:
+                break
+            line, buffer = buffer[:newline], buffer[newline + 1:]
+            if line.strip():
+                yield line
+    if buffer.strip():
+        yield buffer
+
+
+def _spawn_piped(command: list[str], *, cwd: Path, env: dict[str, str]) -> tuple[subprocess.Popen[bytes], int, int]:
+    """Start a child with raw pipe descriptors instead of subprocess.PIPE.
+
+    Python's stdio wrapper calls io.open(fd, ...) for PIPE channels; OrcaSlicer's
+    audit hook evaluates that as a targetless `open` event and worker threads are
+    denied it before the pipe writer can even ask for permission.  Passing raw
+    descriptors and reading/writing them ourselves avoids those events entirely.
+    """
+    stdin_r, stdin_w = os.pipe()
+    stdout_r, stdout_w = os.pipe()
+    try:
+        process = subprocess.Popen(command, cwd=cwd, stdin=stdin_r, stdout=stdout_w,
+                                   stderr=bootstrap.DEVNULL_OUT, env=env, **bootstrap.popen_flags())
+    except BaseException:
+        _close_fd(stdin_r)
+        _close_fd(stdin_w)
+        _close_fd(stdout_r)
+        _close_fd(stdout_w)
+        raise
+    _close_fd(stdin_r)
+    _close_fd(stdout_w)
+    return process, stdin_w, stdout_r
 
 
 def _clean_pi_environment(base: dict[str, str], config: dict[str, Any], root: Path) -> dict[str, str]:
@@ -137,10 +207,12 @@ class PiAgent:
         self._providers: list[dict[str, Any]] = []
         self._custom_providers: list[dict[str, Any]] = []
         self._auth_process: subprocess.Popen[bytes] | None = None
+        self._auth_in: int | None = None
         self._auth_dialog: tuple[str, threading.Event, dict[str, Any], dict[str, Any]] | None = None
         self._auth_request_no = 0
         self._auth_busy = False
         self._process: subprocess.Popen[bytes] | None = None
+        self._process_in: int | None = None
         self._pending: dict[str, tuple[threading.Event, dict[str, Any]]] = {}
         self._request_no = 0
         self._active_id: str | None = None
@@ -349,6 +421,7 @@ class PiAgent:
             if not response.get("success"):
                 self._finish(run_id, False, "Pi rejected the prompt")
         except Exception:
+            traceback.print_exc()
             self._finish(run_id, False, "AI setup or RPC failed")
 
     def abort(self, run_id: Any) -> None:
@@ -432,14 +505,18 @@ class PiAgent:
                                      "backend_flag": flags[0] if flags else ""}, self.root)
         command = self._command(paths, extension)
         self.workspace.mkdir(parents=True, exist_ok=True)
-        process = subprocess.Popen(command, cwd=self.workspace, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=bootstrap.DEVNULL_OUT, env=env, **bootstrap.popen_flags())
+        process, in_fd, out_fd = _spawn_piped(command, cwd=self.workspace, env=env)
         with self._lock:
             if self._closed:
+                _close_fd(in_fd)
+                _close_fd(out_fd)
                 process.kill()
+                process.wait()
                 raise RuntimeError("AI agent is shut down")
             self._process = process
-            self._reader = threading.Thread(target=self._read_loop, args=(process,), name="orcad-pi-rpc", daemon=True)
+            self._process_in = in_fd
+            self._reader = threading.Thread(target=self._read_loop, args=(out_fd,),
+                                            name="orcad-pi-rpc", daemon=True)
             self._reader.start()
 
     def _command(self, paths: dict[str, str], extension: Path) -> list[str]:
@@ -655,12 +732,14 @@ class PiAgent:
             current = None
         if current != bundled:
             _atomic_write(helper, bundled, 0o600)
-        # The action travels in a fixed request file so the helper's command
-        # line is identical for sign-in, sign-out and the provider list.
-        _atomic_write(Path(agent_dir) / "auth-request.json",
+        # The action travels in a fixed request file under the plugin's data root
+        # (OrcaSlicer pre-approves that tree; ~/.pi/agent is outside it). The
+        # helper locates it beside its own script and reads the agent directory
+        # from ORCAD_PI_AGENT_DIR, so its command line is fixed across modes.
+        _atomic_write(self.root / "auth-request.json",
                       json.dumps({"action": action, "provider": provider_id, "auth_type": auth_type}).encode("utf-8"),
                       0o600)
-        return [paths["node"], str(helper), package_root, str(agent_dir)]
+        return [paths["node"], str(helper), package_root, str(self.root)]
 
     @staticmethod
     def _safe_auth_url(value: Any) -> str:
@@ -711,21 +790,20 @@ class PiAgent:
 
     def _run_auth_helper(self, action: str, provider_id: str = "", auth_type: str = "") -> dict[str, Any]:
         paths = bootstrap.wait_for_ai(root=self.root)
+        self.root.mkdir(parents=True, exist_ok=True)
         agent_dir = self._private_agent_dir()
-        agent_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(agent_dir, 0o700)
         env = _clean_pi_environment({**self.base_env(), "OPENSCADPATH": str(self.library)},
                                     {**self._config, "node": paths["node"], "openscad": "",
                                      "library": str(self.library)}, self.root)
+        env["ORCAD_PI_AGENT_DIR"] = str(agent_dir)
         command = self._auth_helper_command(paths, agent_dir, action, provider_id, auth_type)
-        process = subprocess.Popen(command, cwd=agent_dir, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                   stderr=bootstrap.DEVNULL_OUT, env=env, **bootstrap.popen_flags())
+        process, in_fd, out_fd = _spawn_piped(command, cwd=self.root, env=env)
         with self._lock:
             self._auth_process = process
+            self._auth_in = in_fd
         result: dict[str, Any] = {}
         try:
-            assert process.stdout is not None
-            for raw in process.stdout:
+            for raw in _read_lines(out_fd):
                 try:
                     record = json.loads(raw)
                 except (ValueError, UnicodeDecodeError):
@@ -762,9 +840,7 @@ class PiAgent:
                     if not response:
                         response = {"cancelled": True}
                     helper_response = {"id": record.get("id"), **response}
-                    if process.stdin:
-                        process.stdin.write(json.dumps(helper_response, ensure_ascii=True).encode("utf-8") + b"\n")
-                        process.stdin.flush()
+                    _write_all(in_fd, json.dumps(helper_response, ensure_ascii=True).encode("utf-8") + b"\n")
                 elif kind == "done":
                     result = {"type": "done", "ok": bool(record.get("ok")),
                               "cancelled": bool(record.get("cancelled"))}
@@ -775,6 +851,8 @@ class PiAgent:
                 self._auth_dialog = None
                 if self._auth_process is process:
                     self._auth_process = None
+                if self._auth_in == in_fd:
+                    self._auth_in = None
             if process.poll() is None:
                 process.terminate()
                 try:
@@ -782,10 +860,8 @@ class PiAgent:
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
-            if process.stdin:
-                process.stdin.close()
-            if process.stdout:
-                process.stdout.close()
+            _close_fd(in_fd)
+            _close_fd(out_fd)
 
     def _refresh_provider_catalog(self) -> None:
         if self._config.get("source") == "pi" and not self._private_agent_dir().is_dir():
@@ -872,16 +948,16 @@ class PiAgent:
         with self._lock:
             dialog = self._auth_dialog
             process = self._auth_process
+            in_fd = self._auth_in
             if dialog:
                 dialog[2]["cancelled"] = True
                 dialog[1].set()
                 return
-        if process and process.stdin:
+        if process and in_fd is not None:
             def cancel_worker():
                 try:
-                    process.stdin.write(b'{"type":"cancel"}\n')
-                    process.stdin.flush()
-                except (BrokenPipeError, OSError):
+                    _write_all(in_fd, b'{"type":"cancel"}\n')
+                except OSError:
                     pass
             threading.Thread(target=cancel_worker, name="orcad-ai-auth-cancel", daemon=True).start()
 
@@ -903,15 +979,14 @@ class PiAgent:
     def _send(self, message: dict[str, Any]) -> None:
         with self._write_lock:
             process = self._process
-            if process is None or process.poll() is not None or process.stdin is None:
+            fd = self._process_in
+            if process is None or process.poll() is not None or fd is None:
                 raise RuntimeError("Pi RPC process is unavailable")
-            process.stdin.write(json.dumps(message, ensure_ascii=True).encode("utf-8") + b"\n")
-            process.stdin.flush()
+            _write_all(fd, json.dumps(message, ensure_ascii=True).encode("utf-8") + b"\n")
 
-    def _read_loop(self, process: subprocess.Popen[bytes]) -> None:
+    def _read_loop(self, fd: int) -> None:
         try:
-            assert process.stdout is not None
-            for raw in process.stdout:
+            for raw in _read_lines(fd):
                 try:
                     record = json.loads(raw)
                 except (ValueError, UnicodeDecodeError):
@@ -928,6 +1003,7 @@ class PiAgent:
                 else:
                     self._event(record)
         finally:
+            _close_fd(fd)
             with self._lock:
                 active = self._active_id
             if active is not None:
@@ -994,12 +1070,14 @@ class PiAgent:
     def _stop_process_locked(self) -> None:
         with self._lock:
             process, self._process = self._process, None
+            in_fd, self._process_in = self._process_in, None
             self._models = []
         if process is None:
+            _close_fd(in_fd)
             return
+        with self._write_lock:
+            _close_fd(in_fd)
         try:
-            if process.stdin:
-                process.stdin.close()
             process.wait(timeout=3)
         except Exception:
             process.kill()

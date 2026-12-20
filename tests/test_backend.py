@@ -491,16 +491,16 @@ def test_a_probe_that_the_audit_hook_denied_is_tried_once_more(tmp_path, monkeyp
     # OrcaSlicer denies the call that found its permission dialog still open and
     # saves the grant afterwards, so the retry is the launch the user approved.
     executable = fake_openscad(tmp_path)
-    real_run = runner_module.subprocess.run
+    real_capture = runner_module._capture_run
     attempts = []
 
-    def denied_once(argv, **kwargs):
+    def denied_once(argv, timeout, env):
         attempts.append(list(argv))
         if len(attempts) == 1:
             raise PermissionError(13, "denied by the plugin audit hook")
-        return real_run(argv, **kwargs)
+        return real_capture(argv, timeout, env)
 
-    monkeypatch.setattr(runner_module.subprocess, "run", denied_once)
+    monkeypatch.setattr(runner_module, "_capture_run", denied_once)
     monkeypatch.setattr(runner_module.time, "sleep", lambda _seconds: None)
     assert probe_openscad(executable).version == "2026.09.22"
     assert len(attempts) == 2 and attempts[0] == attempts[1]
@@ -512,7 +512,7 @@ def test_a_probe_denied_twice_names_the_permission_dialog(tmp_path, monkeypatch)
     def always_denied(*_args, **_kwargs):
         raise PermissionError(13, "denied by the plugin audit hook")
 
-    monkeypatch.setattr(runner_module.subprocess, "run", always_denied)
+    monkeypatch.setattr(runner_module, "_capture_run", always_denied)
     monkeypatch.setattr(runner_module.time, "sleep", lambda _seconds: None)
     with pytest.raises(BackendError) as info:
         probe_openscad(executable)

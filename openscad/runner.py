@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import locale
 import math
 import os
 import re
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -186,15 +188,74 @@ def version_tuple(version: str) -> tuple[int, int]:
     return (int(match.group(1)), int(match.group(2))) if match else (0, 0)
 
 
+def _capture_run(argv: list[str], timeout: float, env: dict[str, str] | None):
+    """Run a command and capture stdout/stderr without subprocess.PIPE.
+
+    subprocess.run(capture_output=True) wraps its pipe descriptors with
+    io.open(fd), which OrcaSlicer's plugin audit rejects as a targetless `open`
+    event on a worker thread. Raw descriptors avoid that denial.
+    """
+    out_r, out_w = os.pipe()
+    err_r, err_w = os.pipe()
+    try:
+        process = subprocess.Popen(argv, stdin=DEVNULL_IN, stdout=out_w, stderr=err_w,
+                                   env=env, **popen_flags())
+    except BaseException:
+        for fd in (out_r, out_w, err_r, err_w):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        raise
+    os.close(out_w)
+    os.close(err_w)
+    captured: dict[str, list[bytes]] = {"out": [], "err": []}
+
+    def drain(fd: int, key: str) -> None:
+        try:
+            while True:
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    break
+                captured[key].append(chunk)
+        except OSError:
+            pass
+        finally:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    readers = [threading.Thread(target=drain, args=(out_r, "out"), daemon=True),
+               threading.Thread(target=drain, args=(err_r, "err"), daemon=True)]
+    for reader in readers:
+        reader.start()
+    try:
+        process.wait(timeout=timeout)
+    except BaseException:
+        process.kill()
+        try:
+            process.wait(timeout=5)
+        except Exception:
+            pass
+        for reader in readers:
+            reader.join(timeout=1)
+        raise
+    for reader in readers:
+        reader.join()
+    encoding = locale.getpreferredencoding(False) or "utf-8"
+    return subprocess.CompletedProcess(argv, process.returncode,
+                                       b"".join(captured["out"]).decode(encoding, "replace"),
+                                       b"".join(captured["err"]).decode(encoding, "replace"))
+
+
 def _run_probe(argv: list[str], timeout: float):
     try:
-        return subprocess.run(argv, capture_output=True, text=True, check=False, timeout=timeout,
-                              env=child_env(), **popen_flags())
+        return _capture_run(argv, timeout, child_env())
     except OSError:
         if os.name != "nt":  # a missing piece of the built environment is Windows-only;
             raise            # inheriting everything is still better than a dead plugin there
-        return subprocess.run(argv, capture_output=True, text=True, check=False, timeout=timeout,
-                              env=None, **popen_flags())
+        return _capture_run(argv, timeout, None)
 
 
 def probe_openscad(executable: str | os.PathLike[str] | None = None, *, timeout: float = 15.0) -> EngineInfo:

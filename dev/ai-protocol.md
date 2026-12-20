@@ -22,7 +22,10 @@ settings. Only the requested sign-in URL/device code and generic progress are
 shown transiently so the user can complete the flow. The final stored
 credentials are never sent back to the page. In `Use my pi setup` mode the helper
 uses `~/.pi/agent`; in `orcad-managed` mode it uses `<cache>/orcad/ai/private-agent`.
-Sign-out calls Pi's `ModelRuntime.logout()` in the same directory.
+The active agent directory is passed to the helper through `ORCAD_PI_AGENT_DIR`,
+while its action request file lives beside the copied helper under
+`<cache>/orcad/ai` (inside OrcaSlicer's pre-approved data folder). Sign-out calls
+Pi's `ModelRuntime.logout()` in the same directory.
 
 Custom compatible endpoints are kept in the managed `models.json`. API keys are
 stored in separate mode-0600 files under `private-agent/custom-keys/`; the JSON
