@@ -1054,7 +1054,8 @@ vendor the platform-specific binary.
 AI runtime downloads
 --------------------
 The optional AI setup downloads the platform's official Node.js v24.21.0
-archive from nodejs.org and installs the Pi coding agent v0.87.1 from npm.
+archive from nodejs.org and installs the latest Pi coding agent release from
+npm when no system Pi is present.
 Neither runtime is vendored or embedded in this repository; their upstream
 license files remain with the installed packages in the per-user cache. Node.js
 archives also contain licenses/notices for bundled third-party libraries.
@@ -1081,8 +1082,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-Pi coding agent v0.87.1
-~~~~~~~~~~~~~~~~~~~~~~~
+Pi coding agent (latest npm release)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 MIT License
 
 Copyright (c) 2025 Mario Zechner
@@ -1108,7 +1109,7 @@ SOFTWARE.
 The Pi npm package's license file and dependency notices are retained in the
 installed package tree. Source and package metadata:
 <https://github.com/earendil-works/pi> and
-<https://registry.npmjs.org/@earendil-works/pi-coding-agent/0.87.1>.
+<https://registry.npmjs.org/@earendil-works/pi-coding-agent>.
 
 Optional SpaceMouse runtime
 ---------------------------

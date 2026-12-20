@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0 — Pi compatibility, latest Pi install and audit permissions (2026-12-16)
+
+- **Any installed Pi version is supported.** OrcaCAD reuses the user's system Pi regardless of its version and has been verified with Pi 0.87.1, 1.8.0 and 1.10.0. The bundled OpenSCAD render extension now imports Pi's mapped `typebox` module, so it loads on both older and newer Pi releases.
+- **Managed setup installs the latest Pi.** When no system Pi is present, OrcaCAD provisions pinned Node.js 24.21.0 and installs `@earendil-works/pi-coding-agent@latest` from npm. The managed runtime uses a stable directory and records the actual installed Pi version; old pinned managed runtimes are replaced on the next setup.
+- **Fixed AI setup under OrcaSlicer's plugin audit.** System Pi detection now declares read access to its `package.json`, and the Pi RPC process, provider/auth helper and managed npm install command lines are declared at plugin load. This prevents background worker spawns and Pi metadata reads from being denied.
+- **Fixed plugin reloads after updates.** Reloading the plugin in the same OrcaSlicer process clears stale `orcad_ai` modules, so the new backend no longer imports an older cached `bootstrap.py`.
+
 ## 0.9.34 — Wayland, camera, Configure workspace and import (2026-12-15)
 
 - **Linux/Wayland handoff fixes (#5).** `Send to plate` accepts the `255` exit status of a second OrcaSlicer instance, and both `Open folder` and the `xdg-open` fallback receive the graphical session environment (`WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`, `DISPLAY`, etc.) while still excluding secrets and loader variables.

@@ -1,6 +1,6 @@
 <img src="assets/orcad-logo.png" width="96" align="right" alt="OrcaCAD logo">
 
-# OrcaCAD: parametric CAD tab for OrcaSlicer (v0.9.34)
+# OrcaCAD: parametric CAD tab for OrcaSlicer (v0.10.0)
 
 OrcaCAD adds an **OrcaCAD** tab next to Prepare / Preview / Device in OrcaSlicer. It
 lets you pick a parametric model, tune it with live 3D preview, and put it on
@@ -174,7 +174,8 @@ On request, OrcaCAD first looks for a system-installed
 Windows, npm's standard per-user global package directory even when the GUI
 was launched without that directory on `PATH`. Found installations are reused;
 otherwise OrcaCAD provisions official Node.js **24.21.0** (SHA-256 pinned per
-supported platform) and installs Pi **0.87.1** with that runtime's npm. The
+supported platform) and installs the latest Pi from npm with that runtime's
+npm. Any system-installed Pi version is reused. The
 Node archive is about **27–38 MB** compressed depending on platform; the Pi
 package tarball is about **7.3 MB** (23 MB unpacked), plus its npm dependencies.
 No admin rights are required.
@@ -351,7 +352,7 @@ Orca Cloud is already a long path. The AI cache location is listed above.
   and put it on `PATH`; the Windows installer location is checked even when
   OrcaSlicer was launched from the desktop.
 - **AI setup fails:** Install pi needs network access to `nodejs.org` and the
-  npm registry. Retry from the AI setup card; Node and Pi versions are pinned.
+  npm registry. Retry from the AI setup card; Node is pinned and Pi installs from the latest npm release.
 - **SpaceMouse: OFF (hidapi missing):** follow the optional SpaceMouse setup
   above if you want to use the device. Otherwise, leave it disabled and continue
   using the regular mouse.
@@ -391,7 +392,7 @@ Layout:
 
 - `orcad.py`: plugin entry point, message protocol (`Session`), render queue,
   exports and plate handoff.
-- `ai/`: pinned Node/Pi bootstrap, JSONL RPC bridge, OpenSCAD render extension,
+- `ai/`: pinned Node + latest-Pi bootstrap, JSONL RPC bridge, OpenSCAD render extension,
   and the one-file AI workspace.
 - `openscad/`: the standard-library backend. It holds `catalog.json` (the
   single source of truth for objects, parameters, tags, presets and the

@@ -521,8 +521,8 @@ per-user cache rather than vendoring it here. See THIRD_PARTY_NOTICES.
 AI runtime downloads
 --------------------
 The optional AI feature downloads Node.js v24.21.0 from the official Node.js
-release host and installs `@earendil-works/pi-coding-agent` v0.87.1 from npm at
-runtime. Node.js is distributed under the MIT license; its upstream archive
+release host and installs the latest `@earendil-works/pi-coding-agent` from npm
+at runtime (or reuses a system-installed version). Node.js is distributed under the MIT license; its upstream archive
 contains its full license and bundled third-party notices. Pi coding agent is
 published under the MIT license; its npm package and installed dependencies
 retain their respective upstream license files. These runtimes are stored in a

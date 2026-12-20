@@ -26,7 +26,9 @@ except ImportError:
     from openscad.runner import DEVNULL_IN, DEVNULL_OUT, child_env, popen_flags
 
 NODE_VERSION = "24.21.0"
-PI_VERSION = "0.87.1"
+PI_PACKAGE = "@earendil-works/pi-coding-agent"
+PI_CHANNEL = "latest"
+PI_SPEC = f"{PI_PACKAGE}@{PI_CHANNEL}"
 MAX_DOWNLOAD_BYTES = 150 * 1024 * 1024
 NETWORK_TIMEOUT = 60.0
 INSTALL_TIMEOUT = 600.0
@@ -224,7 +226,29 @@ def _pi_cli(root: Path) -> Path:
     for candidate in (base / "bundle" / "cli.js", base / "cli.js"):
         if candidate.is_file():
             return candidate
-    raise FileNotFoundError("the pinned Pi CLI was not installed")
+    raise FileNotFoundError("the Pi CLI was not installed")
+
+
+def _pi_package_version(package_root: Path) -> str | None:
+    try:
+        package = json.loads((package_root / "package.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(package, dict) or package.get("name") != PI_PACKAGE:
+        return None
+    version = package.get("version")
+    return version if isinstance(version, str) and version else None
+
+
+def _runtime_dir_name() -> str:
+    return f"runtime-{NODE_VERSION}-pi-{PI_CHANNEL}"
+
+
+def _pi_install_command(staging: Path, artifact: NodeArtifact, node: Path, npm_cli: Path) -> list[str]:
+    return [str(node), str(npm_cli), "install", "--prefix", str(staging / "pi"), "--cache",
+            str(staging / "npm-cache"), "--userconfig", str(staging / "npmrc"), "--globalconfig",
+            str(staging / "global-npmrc"), "--registry=https://registry.npmjs.org/", "--no-save",
+            "--no-audit", "--no-fund", "--ignore-scripts", "--loglevel=error", PI_SPEC]
 
 
 def pi_package_root(cli: str | os.PathLike[str]) -> Path:
@@ -236,8 +260,8 @@ def pi_package_root(cli: str | os.PathLike[str]) -> Path:
     raise ValueError("the Pi CLI is not in a supported package layout")
 
 
-def _system_pi() -> dict[str, Any] | None:
-    """Locate npm's global Pi package without starting an extra audited process."""
+def _system_pi_locations() -> tuple[str | None, list[Path]]:
+    """Node and possible Pi CLI paths without opening any package metadata."""
     node, command = shutil.which("node"), shutil.which("pi")
     candidates = []
     if command:
@@ -265,56 +289,169 @@ def _system_pi() -> dict[str, Any] | None:
             node_candidates.append(Path.home() / "AppData" / "Local" / "Programs" / "nodejs" / "node.exe")
             node = next((str(path) for path in node_candidates if path.is_file()), None)
 
+    return node, list(dict.fromkeys(candidates))
+
+
+AI_INSTALL_HOSTS = ("https://nodejs.org", "https://registry.npmjs.org")
+
+
+def system_pi_permissions() -> dict[str, list[str]]:
+    """Read/network grants needed to find a system Pi or install the managed one.
+
+    OrcaSlicer's plugin audit only lets plugin code read inside its data directory
+    unless a path is granted. Detecting npm's global Pi therefore needs read
+    access to that package's package.json; without it the read is denied and the
+    plugin falls through to a managed install it cannot download either.
+    """
+    _node, candidates = _system_pi_locations()
+    metadata = []
+    for cli in candidates:
+        try:
+            package_json = pi_package_root(cli) / "package.json"
+        except ValueError:
+            continue
+        if package_json.is_file():
+            metadata.append(str(package_json))
+    result: dict[str, list[str]] = {}
+    metadata = list(dict.fromkeys(metadata))
+    if metadata:
+        result["fs_read"] = metadata
+    else:
+        result["network"] = list(AI_INSTALL_HOSTS)
+    return result
+
+
+def _pi_rpc_command(node: str, cli: str, root: Path) -> list[str]:
+    return [node, cli, "--mode", "rpc", "--no-session", "--tools",
+            "read,edit,write,render_openscad", "--extension", str(root / "orcad-render.ts"),
+            "--no-extensions", "--no-context-files", "--no-skills", "--no-prompt-templates",
+            "--no-themes", "--no-approve", "--system-prompt", str(root / "system-prompt.md")]
+
+
+def _managed_pi_paths(root: Path) -> tuple[str, str, str] | None:
+    try:
+        artifact = artifact_for()
+    except ValueError:
+        return None
+    target = root / _runtime_dir_name()
+    node = _node_executable(target / "runtime", artifact)
+    cli = target / "pi" / "node_modules" / "@earendil-works" / "pi-coding-agent" / "dist" / "bundle" / "cli.js"
+    if target.is_dir():
+        try:
+            cli = _pi_cli(target)
+        except OSError:
+            pass
+    return str(node), str(cli), str(pi_package_root(cli))
+
+
+def ai_process_commands(root: str | os.PathLike[str]) -> list[list[str]]:
+    """The exact AI subprocess command lines to declare while OrcaSlicer loads.
+
+    OrcaSlicer asks for a process grant per exact command string, and denies
+    background-worker spawns without one. The Pi RPC process, its sign-in/catalog
+    helper and the managed npm install all run from worker threads, so they must
+    be declared up front just like the render command.
+    """
+    root = Path(root)
+    source = "pi"
+    try:
+        values = json.loads((root / "config.json").read_text(encoding="utf-8"))
+        if isinstance(values, dict) and values.get("source") in ("managed", "key"):
+            source = str(values.get("source"))
+    except (OSError, ValueError, TypeError):
+        pass
+
+    discovered: list[tuple[str, str, str]] = []
+    seen_packages: set[str] = set()
+    node, candidates = _system_pi_locations()
+    if node:
+        for cli in candidates:
+            try:
+                package_root = pi_package_root(cli)
+            except ValueError:
+                continue
+            key = str(package_root)
+            if key in seen_packages or not cli.is_file() or not (package_root / "package.json").is_file():
+                continue
+            seen_packages.add(key)
+            discovered.append((node, str(cli), key))
+    system_found = bool(discovered)
+    managed = _managed_pi_paths(root)
+    if not discovered and managed:
+        discovered.append(managed)
+
+    agent_dir = Path.home() / ".pi" / "agent" if source == "pi" else root / "private-agent"
+    commands: list[list[str]] = []
+    for node_path, cli_path, package_root in discovered:
+        commands.append(_pi_rpc_command(node_path, cli_path, root))
+        commands.append([node_path, str(root / "pi_auth_helper.mjs"), package_root, str(agent_dir)])
+
+    if not system_found:
+        try:
+            artifact = artifact_for()
+        except ValueError:
+            artifact = None
+        managed_ready = bool(managed and Path(managed[0]).is_file() and Path(managed[1]).is_file())
+        if artifact is not None and not managed_ready:
+            staging = root / ".install"
+            node_path = _node_executable(staging / "runtime", artifact)
+            npm_cli = staging / "runtime" / artifact.platform_dir / (
+                "node_modules/npm/bin/npm-cli.js" if artifact.key.startswith("win-")
+                else "lib/node_modules/npm/bin/npm-cli.js")
+            commands.append(_pi_install_command(staging, artifact, node_path, npm_cli))
+    return commands
+
+
+def _system_pi() -> dict[str, Any] | None:
+    """Locate npm's global Pi package without starting an extra audited process."""
+    node, candidates = _system_pi_locations()
     if not node:
         return None
-    for cli in dict.fromkeys(candidates):
+    for cli in candidates:
         if not cli.is_file():
             continue
         try:
-            package = json.loads((pi_package_root(cli) / "package.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            version = _pi_package_version(pi_package_root(cli))
+        except ValueError:
             continue
-        if not isinstance(package, dict):
-            continue
-        version = package.get("version")
-        if package.get("name") == "@earendil-works/pi-coding-agent" and isinstance(version, str):
+        if version:
             return {"node": node, "pi": str(cli), "node_version": None, "pi_version": version}
     return None
 
 
-def _verify_pi(root: Path) -> Path:
-    """Check the installed Pi without starting it.
+def _verify_pi(root: Path) -> tuple[Path, str]:
+    """Check the installed Pi without starting it, returning its CLI and version.
 
     Running `node cli.js --version` would be a second command line for
-    OrcaSlicer to ask about; the package metadata and the pinned marker already
-    prove the install is the one this plugin ships.
+    OrcaSlicer to ask about; the package metadata already proves what npm
+    installed.
     """
     cli = _pi_cli(root)
-    package = json.loads((pi_package_root(cli) / "package.json").read_text(encoding="utf-8"))
-    if package.get("version") != PI_VERSION:
-        raise RuntimeError("the installed Pi version does not match the pinned release")
-    return cli
+    version = _pi_package_version(pi_package_root(cli))
+    if version is None:
+        raise RuntimeError(f"the installed package is not {PI_PACKAGE}")
+    return cli, version
 
 
-def _valid_runtime(install: Path, artifact: NodeArtifact) -> tuple[Path, Path] | None:
-    """A complete pinned Node.js + Pi tree without trusting a marker file."""
+def _valid_runtime(install: Path, artifact: NodeArtifact) -> tuple[Path, Path, str] | None:
+    """A complete pinned Node.js + any valid Pi tree without trusting a marker file."""
     node = _node_executable(install / "runtime", artifact)
     if not node.is_file():
         return None
     try:
         cli = _pi_cli(install)
-        package = json.loads((pi_package_root(cli) / "package.json").read_text(encoding="utf-8"))
+        version = _pi_package_version(pi_package_root(cli))
     except (OSError, ValueError, FileNotFoundError, RuntimeError):
         return None
-    if not cli.is_file() or package.get("version") != PI_VERSION:
+    if not cli.is_file() or version is None:
         return None
-    return node, cli
+    return node, cli, version
 
 
-def _record_install(destination: Path, target: Path, artifact: NodeArtifact) -> None:
+def _record_install(destination: Path, target: Path, artifact: NodeArtifact, pi_version: str) -> None:
     """Best-effort marker/pointer write; an adoptable tree still works read-only."""
-    marker = {"node": NODE_VERSION, "pi": PI_VERSION, "artifact": artifact.filename,
-              "sha256": artifact.sha256}
+    marker = {"node": NODE_VERSION, "pi": pi_version, "channel": PI_CHANNEL,
+              "artifact": artifact.filename, "sha256": artifact.sha256}
     try:
         (target / "install.json").write_text(json.dumps(marker, sort_keys=True), encoding="utf-8")
         (target / "install.json").chmod(0o600)
@@ -327,31 +464,34 @@ def _record_install(destination: Path, target: Path, artifact: NodeArtifact) -> 
 
 
 def _installed(root: Path, artifact: NodeArtifact) -> dict[str, Any] | None:
+    expected = _runtime_dir_name()
     try:
         current = json.loads((root / "current.json").read_text(encoding="utf-8"))
         name = current["runtime"]
-        if not isinstance(name, str) or not name.startswith("runtime-") or Path(name).name != name:
-            raise ValueError("invalid current runtime")
+        if name != expected:
+            raise ValueError("stale current runtime")
         install = root / name
         marker = json.loads((install / "install.json").read_text(encoding="utf-8"))
-        if marker.get("node") != NODE_VERSION or marker.get("pi") != PI_VERSION:
+        if marker.get("node") != NODE_VERSION:
             raise ValueError("stale marker")
         found = _valid_runtime(install, artifact)
         if found is None:
             raise ValueError("incomplete runtime")
+        if marker.get("pi") != found[2]:
+            raise ValueError("stale Pi marker")
         return {"node": str(found[0]), "pi": str(found[1]),
-                "node_version": NODE_VERSION, "pi_version": PI_VERSION}
+                "node_version": NODE_VERSION, "pi_version": found[2]}
     except (OSError, ValueError, KeyError, TypeError):
         pass
     # Adopt a manually restored or crash-renamed fixed target even when its
     # marker/pointer is missing (issue #4 workarounds extracted by hand).
-    target = root / f"runtime-{NODE_VERSION}-pi-{PI_VERSION}"
+    target = root / expected
     found = _valid_runtime(target, artifact)
     if found is None:
         return None
-    _record_install(root, target, artifact)
+    _record_install(root, target, artifact, found[2])
     return {"node": str(found[0]), "pi": str(found[1]),
-            "node_version": NODE_VERSION, "pi_version": PI_VERSION}
+            "node_version": NODE_VERSION, "pi_version": found[2]}
 
 
 def _sha256_file(path: Path) -> str:
@@ -366,7 +506,7 @@ def ensure_ai(*, root: str | os.PathLike[str] | None = None, system: str | None 
               machine: str | None = None, opener: Callable[..., Any] = urllib.request.urlopen,
               cancel: threading.Event | None = None,
               progress: Callable[[str, float | None], None] | None = None) -> dict[str, Any]:
-    """Reuse system Pi when available; otherwise install the pinned runtime below the AI data root."""
+    """Reuse system Pi when available; otherwise install the latest Pi below the AI data root."""
     destination = data_root(root)
     cancelled = cancel or threading.Event()
     report = progress or (lambda _message, _fraction: None)
@@ -436,33 +576,31 @@ def ensure_ai(*, root: str | os.PathLike[str] | None = None, system: str | None 
                                                           else "lib/node_modules/npm/bin/npm-cli.js")
             if not npm_cli.is_file():
                 raise FileNotFoundError("npm was not found in the official Node.js archive")
-            report("Installing Pi", None)
-            command = [str(node), str(npm_cli), "install", "--prefix", str(pi_dir), "--cache",
-                       str(staging / "npm-cache"), "--userconfig", str(staging / "npmrc"), "--globalconfig",
-                       str(staging / "global-npmrc"), "--registry=https://registry.npmjs.org/", "--no-save", "--no-audit",
-                       "--no-fund", "--ignore-scripts", "--loglevel=error", f"@earendil-works/pi-coding-agent@{PI_VERSION}"]
+            report("Installing latest Pi", None)
+            command = _pi_install_command(staging, artifact, node, npm_cli)
             try:
                 _run_install(command, env, cancelled)
             except RuntimeError:
-                # npm may fail after writing an optional dependency; trust only an exact, runnable Pi install.
+                # npm may fail after writing an optional dependency; trust only a valid runnable Pi install.
                 pass
-            cli = _verify_pi(staging)
+            cli, pi_version = _verify_pi(staging)
             shutil.rmtree(staging / "npm-cache", ignore_errors=True)
-            marker = {"node": NODE_VERSION, "pi": PI_VERSION, "artifact": artifact.filename,
-                      "sha256": artifact.sha256}
+            marker = {"node": NODE_VERSION, "pi": pi_version, "channel": PI_CHANNEL,
+                      "artifact": artifact.filename, "sha256": artifact.sha256}
             (staging / "install.json").write_text(json.dumps(marker, sort_keys=True), encoding="utf-8")
             (staging / "install.json").chmod(0o600)
             if cancelled.is_set():
                 raise InterruptedError("AI setup cancelled")
-            target = destination / f"runtime-{NODE_VERSION}-pi-{PI_VERSION}"
+            target = destination / _runtime_dir_name()
             if target.exists():
                 shutil.rmtree(target)
+            pi_relative = cli.relative_to(staging)
             staging.rename(target)
-            _record_install(destination, target, artifact)
+            _record_install(destination, target, artifact, pi_version)
             report("Ready", 1.0)
-            return {"node": str(target / "runtime" / artifact.platform_dir / ("node.exe" if artifact.key.startswith("win-") else "bin/node")),
-                    "pi": str(target / "pi" / "node_modules" / "@earendil-works" / "pi-coding-agent" / "dist" / "bundle" / "cli.js"),
-                    "node_version": NODE_VERSION, "pi_version": PI_VERSION}
+            return {"node": str(_node_executable(target / "runtime", artifact)),
+                    "pi": str(target / pi_relative),
+                    "node_version": NODE_VERSION, "pi_version": pi_version}
         except Exception:
             shutil.rmtree(staging, ignore_errors=True)
             raise

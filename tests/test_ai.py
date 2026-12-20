@@ -115,11 +115,59 @@ def test_windows_npm_global_pi_is_found_without_path(tmp_path, monkeypatch):
     monkeypatch.delenv("ProgramFiles(x86)", raising=False)
     monkeypatch.delenv("LOCALAPPDATA", raising=False)
 
+    # The plugin must ask OrcaSlicer to allow the package.json read before the
+    # detection runs in the audited plugin context; otherwise it sees no Pi.
+    assert bootstrap.system_pi_permissions() == {
+        "fs_read": [str(package_root / "package.json")]}
+
     paths = bootstrap.ensure_ai(root=tmp_path / "cache", system="unsupported", machine="unknown",
                                 opener=lambda *_args, **_kwargs: pytest.fail("system Pi should avoid downloading"))
 
     assert paths == {"node": str(node), "pi": str(cli), "node_version": None, "pi_version": "2.0.0"}
     assert not (tmp_path / "cache").exists()
+
+
+def test_system_pi_permissions_request_download_hosts_when_pi_is_missing(tmp_path, monkeypatch):
+    monkeypatch.setattr(bootstrap.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(bootstrap.sys, "platform", "win32")
+    monkeypatch.setenv("APPDATA", str(tmp_path / "Roaming"))
+    monkeypatch.setenv("ProgramFiles", str(tmp_path / "Program Files"))
+    monkeypatch.delenv("ProgramFiles(x86)", raising=False)
+    monkeypatch.delenv("LOCALAPPDATA", raising=False)
+
+    assert bootstrap.system_pi_permissions() == {
+        "network": ["https://nodejs.org", "https://registry.npmjs.org"]}
+
+
+def test_ai_process_commands_match_the_worker_command_lines(tmp_path, monkeypatch):
+    root = tmp_path / "ai"
+    root.mkdir()
+    node = tmp_path / "node.exe"
+    node.touch()
+    package_root = tmp_path / "npm/node_modules/@earendil-works/pi-coding-agent"
+    cli = package_root / "dist/bundle/cli.js"
+    cli.parent.mkdir(parents=True)
+    cli.touch()
+    (package_root / "package.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(bootstrap, "_system_pi_locations", lambda: (str(node), [cli]))
+
+    commands = bootstrap.ai_process_commands(root)
+
+    assert commands[0] == [
+        str(node), str(cli), "--mode", "rpc", "--no-session", "--tools",
+        "read,edit,write,render_openscad", "--extension", str(root / "orcad-render.ts"),
+        "--no-extensions", "--no-context-files", "--no-skills", "--no-prompt-templates",
+        "--no-themes", "--no-approve", "--system-prompt", str(root / "system-prompt.md")]
+    assert commands[1] == [
+        str(node), str(root / "pi_auth_helper.mjs"), str(package_root),
+        str(Path.home() / ".pi" / "agent")]
+    assert len(commands) == 2
+
+
+def test_render_extension_uses_pi_mapped_typebox():
+    extension = (Path(__file__).resolve().parents[1] / "ai" / "render_openscad.ts").read_text(encoding="utf-8")
+    assert 'from "typebox"' in extension
+    assert "pi-ai/dist/index.js" not in extension
 
 
 def test_bootstrap_download_checksum_atomic_install_and_reuse(tmp_path, monkeypatch):
@@ -137,17 +185,21 @@ def test_bootstrap_download_checksum_atomic_install_and_reuse(tmp_path, monkeypa
         cli = prefix / "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
         cli.parent.mkdir(parents=True)
         cli.write_text("// fake Pi CLI", encoding="utf-8")
-        (cli.parents[2] / "package.json").write_text('{"version":"0.87.1"}', encoding="utf-8")
+        (cli.parents[2] / "package.json").write_text(
+            '{"name":"@earendil-works/pi-coding-agent","version":"1.10.0"}', encoding="utf-8")
 
     monkeypatch.setattr(bootstrap, "_run_install", install)
-    monkeypatch.setattr(bootstrap, "_verify_pi", lambda root: bootstrap._pi_cli(root))
+    monkeypatch.setattr(bootstrap, "_verify_pi", lambda root: (bootstrap._pi_cli(root), "1.10.0"))
     monkeypatch.setattr(bootstrap, "child_env", lambda: {
         "ORCAD_CUSTOM_TEST_API_KEY": "dummy-custom-key", "OPENAI_API_KEY": "dummy-openai-key", "PATH": "/usr/bin"})
     progress = []
     paths = bootstrap.ensure_ai(root=tmp_path, system="win32", machine="x86_64", opener=server,
                                 progress=lambda message, value: progress.append((message, value)))
     assert Path(paths["node"]).is_file() and Path(paths["pi"]).is_file()
+    assert paths["pi_version"] == "1.10.0"
     assert len(installs) == 1 and "--ignore-scripts" in installs[0]
+    assert installs[0][-1] == "@earendil-works/pi-coding-agent@latest"
+    assert Path(paths["pi"]).is_relative_to((tmp_path / "runtime-24.21.0-pi-latest").resolve())
     assert "ORCAD_CUSTOM_TEST_API_KEY" not in install_envs[0] and "OPENAI_API_KEY" not in install_envs[0]
     assert any(message == "Downloading Node.js" for message, _value in progress)
     assert progress[-1] == ("Ready", 1.0)
@@ -159,7 +211,7 @@ def test_bootstrap_download_checksum_atomic_install_and_reuse(tmp_path, monkeypa
 def test_bootstrap_adopts_fixed_runtime_without_markers(tmp_path, monkeypatch):
     monkeypatch.setattr(bootstrap, "_system_pi", lambda: None)
     artifact = bootstrap.artifact_for("win32", "x64")
-    target = tmp_path / f"runtime-{bootstrap.NODE_VERSION}-pi-{bootstrap.PI_VERSION}"
+    target = tmp_path / f"runtime-{bootstrap.NODE_VERSION}-pi-{bootstrap.PI_CHANNEL}"
     node = bootstrap._node_executable(target / "runtime", artifact)
     node.parent.mkdir(parents=True)
     node.write_bytes(b"node")
@@ -168,14 +220,52 @@ def test_bootstrap_adopts_fixed_runtime_without_markers(tmp_path, monkeypatch):
     cli.parent.mkdir(parents=True)
     cli.write_text("// restored by hand", encoding="utf-8")
     (package_root / "package.json").write_text(
-        json.dumps({"version": bootstrap.PI_VERSION}), encoding="utf-8")
+        '{"name":"@earendil-works/pi-coding-agent","version":"1.10.0"}', encoding="utf-8")
 
     paths = bootstrap.ensure_ai(root=tmp_path, system="win32", machine="x86_64",
                                 opener=lambda *_args, **_kwargs: pytest.fail("adopted install must not download"))
 
     assert Path(paths["node"]) == node and Path(paths["pi"]) == cli
+    assert paths["pi_version"] == "1.10.0"
     assert (target / "install.json").is_file()
     assert json.loads((tmp_path / "current.json").read_text(encoding="utf-8")) == {"runtime": target.name}
+
+
+def test_bootstrap_replaces_old_pinned_managed_runtime_with_latest(tmp_path, monkeypatch):
+    monkeypatch.setattr(bootstrap, "_system_pi", lambda: None)
+    old = tmp_path / "runtime-24.21.0-pi-0.87.1"
+    artifact = bootstrap.artifact_for("win32", "x64")
+    node = bootstrap._node_executable(old / "runtime", artifact)
+    node.parent.mkdir(parents=True)
+    node.write_bytes(b"old-node")
+    pkg = old / "pi/node_modules/@earendil-works/pi-coding-agent"
+    cli = pkg / "dist/bundle/cli.js"
+    cli.parent.mkdir(parents=True)
+    cli.write_text("// old Pi", encoding="utf-8")
+    (pkg / "package.json").write_text(
+        '{"name":"@earendil-works/pi-coding-agent","version":"0.87.1"}', encoding="utf-8")
+    (tmp_path / "current.json").write_text(json.dumps({"runtime": old.name}), encoding="utf-8")
+    (old / "install.json").write_text(json.dumps({"node": bootstrap.NODE_VERSION, "pi": "0.87.1"}), encoding="utf-8")
+    payload = fake_node_zip()
+    monkeypatch.setitem(bootstrap.NODE_HASHES, "win-x64", hashlib.sha256(payload).hexdigest())
+    installs = []
+
+    def install(argv, env, cancel):
+        installs.append(argv)
+        prefix = Path(argv[argv.index("--prefix") + 1])
+        new_cli = prefix / "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
+        new_cli.parent.mkdir(parents=True)
+        new_cli.write_text("// latest Pi", encoding="utf-8")
+        (new_cli.parents[2] / "package.json").write_text(
+            '{"name":"@earendil-works/pi-coding-agent","version":"1.10.0"}', encoding="utf-8")
+
+    monkeypatch.setattr(bootstrap, "_run_install", install)
+    monkeypatch.setattr(bootstrap, "_verify_pi", lambda root: (bootstrap._pi_cli(root), "1.10.0"))
+    paths = bootstrap.ensure_ai(root=tmp_path, system="win32", machine="x86_64", opener=Server(payload))
+
+    assert len(installs) == 1 and installs[0][-1] == "@earendil-works/pi-coding-agent@latest"
+    assert paths["pi_version"] == "1.10.0"
+    assert Path(paths["pi"]).is_relative_to((tmp_path / "runtime-24.21.0-pi-latest").resolve())
 
 
 def test_bootstrap_cleans_old_random_staging_folders(tmp_path, monkeypatch):

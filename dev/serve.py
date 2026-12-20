@@ -90,7 +90,7 @@ def ai_status():
         "message": "Mock pi agent for frontend development.",
         "progress": 1 if current_state == "ready" else 0,
         "node_version": "24.21.0" if current_state == "ready" else None,
-        "pi_version": "0.87.1" if current_state == "ready" else None,
+        "pi_version": "latest" if current_state == "ready" else None,
         "busy": busy, "auth_busy": ai_auth_busy, "config": config, "models": AI_MODELS,
         "providers": AI_PROVIDERS if config.get("source") != "pi" else [],
         "custom_providers": AI_CUSTOM_PROVIDERS if config.get("source") != "pi" else [],

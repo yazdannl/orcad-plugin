@@ -1,6 +1,7 @@
 # orcad AI assistant protocol
 
-The optional assistant runs Pi 0.87.1 with pinned Node.js LTS 24.21.0. All
+The optional assistant reuses any system Pi version, or provisions the latest
+Pi with pinned Node.js LTS 24.21.0. All
 messages travel over the existing `Session.handle()` / `post()` channel. Runtime,
 workspace and the orcad-managed agent directory are below `<cache>/orcad/ai`.
 
@@ -33,7 +34,7 @@ a harmless `orcad-local` placeholder for keyless/local-compatible servers.
 | Message | Meaning |
 |---|---|
 | `{type:"ai_status"}` | Request status. |
-| `{type:"ai_setup"}` | Provision pinned Node + Pi; progress arrives in `ai_status`. |
+| `{type:"ai_setup"}` | Provision pinned Node + latest Pi; progress arrives in `ai_status`. |
 | `{type:"ai_config", source:"pi"|"managed", provider?, model?, thinking?}` | Select the user's existing Pi setup or the isolated orcad-managed agent and active model. `busy` remains true while settings apply. |
 | `{type:"ai_auth", action:"login"|"logout", provider, auth_type?}` | Start a Pi SDK OAuth/API-key sign-in or sign out a provider in the managed agent. `auth_type` is `oauth` or `api_key`. |
 | `{type:"ai_auth_response", id, value? , cancelled?}` | Answer the current transient Pi auth prompt; select values must match a Pi-provided option. |

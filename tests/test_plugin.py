@@ -273,6 +273,9 @@ def test_engine_less_permission_declaration_includes_dmg_setup_processes(monkeyp
             declared.update(kwargs)
 
     monkeypatch.setattr(orcad, "orca", FakeOrca())
+    monkeypatch.setattr(orcad, "ai_backend", types.SimpleNamespace(
+        system_pi_permissions=lambda: {"fs_read": ["/opt/pi/package.json"]},
+        ai_process_commands=lambda _root: [["/usr/bin/node", "/opt/pi/cli.js"]]))
     monkeypatch.setattr(orcad, "scad", types.SimpleNamespace(
         SNAPSHOT_INDEX="https://example.invalid/snapshots/",
         installed_engine=lambda _root: None,
@@ -283,7 +286,8 @@ def test_engine_less_permission_declaration_includes_dmg_setup_processes(monkeyp
 
     assert declared["threading"] is True
     assert declared["network"] == ["https://example.invalid/snapshots/"]
-    assert declared["process"] == ["/usr/bin/hdiutil", "/usr/bin/ditto"]
+    assert declared["process"] == ["/usr/bin/hdiutil", "/usr/bin/ditto", repr(["/usr/bin/node", "/opt/pi/cli.js"])]
+    assert declared["fs_read"] == ["/opt/pi/package.json"]
 
 
 @posix_exec_only
@@ -302,6 +306,7 @@ def test_the_declared_render_command_is_the_one_the_runner_executes(tmp_path, mo
             declared.update(kwargs)
 
     monkeypatch.setattr(orcad, "orca", FakeOrca())
+    monkeypatch.setattr(orcad, "ai_backend", types.SimpleNamespace(system_pi_permissions=lambda: {}))
     orcad._declare_permissions()
 
     executed = []
@@ -938,6 +943,33 @@ def test_a_backend_folder_from_another_release_is_ignored(tmp_path, monkeypatch)
     finally:
         orcad._BACKEND_ROOT = before_root
         for name in [name for name in sys.modules if name.startswith("orcad_openscad")]:
+            del sys.modules[name]
+        sys.modules.update(before)
+
+
+def test_ai_backend_drops_previous_release_submodules(tmp_path, monkeypatch):
+    """Reloading inside OrcaSlicer must not bind orcad_ai.bootstrap to an old cache tree."""
+    package = tmp_path / "ai"
+    package.mkdir()
+    (package / "__init__.py").write_text(
+        'from .bootstrap import VALUE\nNAME = "fresh"\n', encoding="utf-8")
+    (package / "bootstrap.py").write_text("VALUE = 42\n", encoding="utf-8")
+    stale = types.ModuleType("orcad_ai.bootstrap")
+    stale.VALUE = 1
+    stale_pkg = types.ModuleType("orcad_ai")
+    stale_pkg.__path__ = [str(tmp_path / "old" / "ai")]
+    before = {name: module for name, module in sys.modules.items() if name.startswith("orcad_ai")}
+    before_root = orcad._BACKEND_ROOT
+    monkeypatch.setattr(orcad, "_BACKEND_ROOT", tmp_path)
+    sys.modules["orcad_ai"] = stale_pkg
+    sys.modules["orcad_ai.bootstrap"] = stale
+    try:
+        module = orcad._load_ai_backend()
+        assert module.NAME == "fresh"
+        assert sys.modules["orcad_ai.bootstrap"].VALUE == 42
+    finally:
+        orcad._BACKEND_ROOT = before_root
+        for name in [name for name in sys.modules if name.startswith("orcad_ai")]:
             del sys.modules[name]
         sys.modules.update(before)
 

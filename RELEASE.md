@@ -124,16 +124,16 @@ can be compared claim by claim instead of guessed at. Orca Cloud requires the up
 in a supported target OS/arch suffix, hence the `orcad_any.py` copy of
 `orcad.py` (universal, pure Python).
 
-## Updating the pinned AI runtime
+## Updating the pinned Node.js AI runtime
 
-`ai/bootstrap.py` pins Node.js (`NODE_VERSION`, `NODE_HASHES`) and Pi
-(`PI_VERSION`). Update them together:
+`ai/bootstrap.py` pins Node.js (`NODE_VERSION`, `NODE_HASHES`); the managed Pi
+install always resolves `@earendil-works/pi-coding-agent@latest` from npm when
+no system Pi is present. To update Node.js:
 
 1. Pick a Node.js LTS release and copy the official SHA-256 for every platform
    in `NODE_HASHES` from `https://nodejs.org/dist/v<version>/SHASUMS256.txt`.
-2. Bump `PI_VERSION` to the target `@earendil-works/pi-coding-agent` release.
-3. Update the matching Node version in `.github/workflows/ci.yml`.
-4. Run `sh packaging/local_check.sh` and smoke-test AI setup on a clean cache,
+2. Update the matching Node version in `.github/workflows/ci.yml`.
+3. Run `sh packaging/local_check.sh` and smoke-test AI setup on a clean cache,
    including cancel and retry.
 
 ## Host smoke test before a release
