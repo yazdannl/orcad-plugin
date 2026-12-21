@@ -325,7 +325,7 @@ function Settings({ open, onClose, status, configChoice, onConfigChoice, sendMes
                 <div className="ai-mode-grid" role="radiogroup" aria-label="AI setup mode">
                   {[
                     ['pi', 'Use my pi setup', 'Reuse credentials in ~/.pi/agent'],
-                    ['managed', 'OrcaCAD-managed', 'Isolated sign-ins and custom endpoints'],
+                    ['managed', 'Mintplate-managed', 'Isolated sign-ins and custom endpoints'],
                   ].map(([value, title, help]) => (
                     <button key={value} type="button" role="radio" aria-checked={choice.source === value}
                       className={`ai-mode-card${choice.source === value ? ' is-active' : ''}`}
@@ -337,7 +337,7 @@ function Settings({ open, onClose, status, configChoice, onConfigChoice, sendMes
                 </div>
                 <p className="ai-settings-help">{choice.source === 'pi'
                   ? 'Uses your existing ~/.pi/agent setup. Provider credentials stay there.'
-                  : 'Sign-ins and custom providers are isolated in OrcaCAD’s private pi directory.'}</p>
+                  : 'Sign-ins and custom providers are isolated in Mintplate’s private pi directory.'}</p>
 
                 <label className="ai-field"><span>Provider</span>
                   <select aria-label="AI provider" value={choice.provider} onChange={(event) => {
@@ -372,7 +372,7 @@ function Settings({ open, onClose, status, configChoice, onConfigChoice, sendMes
               <section className="ai-settings-section">
                 <div className="ai-section-head">
                   <h4 className="ai-settings-heading">Providers</h4>
-                  <span>{choice.source === 'managed' ? 'OrcaCAD-managed' : 'Pi setup'}</span>
+                  <span>{choice.source === 'managed' ? 'Mintplate-managed' : 'Pi setup'}</span>
                 </div>
                 {!configuredProviders.length && !customProviders.length && <p className="ai-settings-help">No providers configured yet.</p>}
                 {configuredProviders.map((provider) => <div className="ai-provider-row" key={provider.id}>

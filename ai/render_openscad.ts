@@ -53,18 +53,18 @@ export default function (pi: ExtensionAPI) {
     const input = event.input as { path?: string; file_path?: string };
     const path = input.path ?? input.file_path;
     if (typeof path !== "string" || resolve(context.cwd, path) !== resolve(context.cwd, "model.scad")) {
-      return { block: true, reason: "orcad AI may access only model.scad" };
+      return { block: true, reason: "Mintplate AI may access only model.scad" };
     }
   });
   pi.registerTool({
     name: "render_openscad",
     label: "Render OpenSCAD",
-    description: "Compile the workspace model.scad with orcad's OpenSCAD/Manifold binary. Use after editing and iterate until there are no errors. Returns compiler errors and warnings and the printed-part bounding box in millimeters.",
+    description: "Compile the workspace model.scad with Mintplate's OpenSCAD/Manifold binary. Use after editing and iterate until there are no errors. Returns compiler errors and warnings and the printed-part bounding box in millimeters.",
     parameters: Type.Object({}),
     async execute(_id, _params, signal) {
       const executable = process.env.OPENSCAD_BIN;
       const library = process.env.OPENSCADPATH;
-      if (!executable || !library) throw new Error("orcad did not configure the OpenSCAD runtime");
+      if (!executable || !library) throw new Error("Mintplate did not configure the OpenSCAD runtime");
       const source = resolve(process.cwd(), "model.scad");
       const directory = mkdtempSync(join(process.cwd(), ".render-"));
       const output = join(directory, "model.stl");

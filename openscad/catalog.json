@@ -5836,7 +5836,7 @@
           "variable": "text",
           "label": "Text",
           "type": "text",
-          "default": "OrcaCAD",
+          "default": "Mintplate",
           "max_length": 120,
           "max_lines": 6,
           "rows": 2,

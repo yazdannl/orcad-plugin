@@ -817,7 +817,7 @@ def test_the_missing_backend_says_so_wherever_it_is_used():
 def test_the_last_resort_page_cannot_itself_fail():
     page = orcad._fallback_page(RuntimeError("could not unpack <the> backend"))
     assert page.startswith("<!doctype html>") and "could not unpack &lt;the&gt; backend" in page
-    assert "OrcaCAD could not start" in page
+    assert "Mintplate could not start" in page
 
 
 @pytest.mark.parametrize("name", ["", "/etc/passwd", "../../etc/passwd", "linux-aarch64/../../x", "a" * 60 + "/b"])
@@ -920,7 +920,7 @@ def test_page_capability_names_the_tab_and_carries_the_icon(monkeypatch):
     if not orcad._EMBEDDED_ICON:
         pytest.skip("run packaging/bundle.py to embed the tab icon")
     page = _load_with_orca(monkeypatch)["OrcadPage"]()
-    assert page.get_name() == "OrcaCAD"
+    assert page.get_name() == "Mintplate"
     assert Path(page.get_icon()).is_file()
 
 
@@ -998,5 +998,5 @@ def test_ai_backend_drops_previous_release_submodules(tmp_path, monkeypatch):
 
 def test_old_oraslicer_builds_get_a_named_fallback(monkeypatch):
     classes = _load_with_orca(monkeypatch, pages=False)  # no orca.pages: the build is too old
-    assert classes["OrcadNeedsPages"]().get_name() == "OrcaCAD (needs a newer OrcaSlicer)"
+    assert classes["OrcadNeedsPages"]().get_name() == "Mintplate (needs a newer OrcaSlicer)"
     assert "OrcadPage" not in classes

@@ -38,7 +38,7 @@ function missingLibrary() {
   const reason = catalogError()
   return reason
     ? `The model library is unavailable: ${reason}`
-    : 'The model library is unavailable. Open the OrcaCAD tab inside OrcaSlicer.'
+    : 'The model library is unavailable. Open the Mintplate tab inside OrcaSlicer.'
 }
 const ALL = 'all'
 const FAVORITES = 'favorites'
@@ -72,9 +72,9 @@ function EnginePill({ engine, onDetails }) {
           : state === 'idle' ? ['idle', 'OpenSCAD on first render']
             : ['busy', `Setting up OpenSCAD${pct}`]
   const title = state === 'failed' ? engine.error : state === 'offline'
-    ? 'Open this page from the OrcaCAD tab in OrcaSlicer to render models.'
+    ? 'Open this page from the Mintplate tab in OrcaSlicer to render models.'
     : state === 'idle'
-      ? 'OpenSCAD is set up once, when you render your first model. OrcaSlicer then asks whether OrcaCAD may start it: choose Yes once and it will not ask again.'
+      ? 'OpenSCAD is set up once, when you render your first model. OrcaSlicer then asks whether Mintplate may start it: choose Yes once and it will not ask again.'
       : text
   // No role="status": the setup percentage in the text would make a live
   // region announce every progress tick.
@@ -341,7 +341,7 @@ export default function App() {
 
   // ---- persistence --------------------------------------------------------
   useEffect(() => {
-    // `code` (the active tab) is still written so an older OrcaCAD finds something to open.
+    // `code` (the active tab) is still written so an older version finds something to open.
     saveSettings({ mode, objectKey, params: paramsByObject, quality, format, tabs, activeTab: activeTabId, code, autoRender, edges: view.edges, grid: view.grid, varsOpen, varsWidth, aiConfig: aiConfigChoice, sidebarWidth, favorites, recent, cameras })
   }, [mode, objectKey, paramsByObject, quality, format, tabs, activeTabId, code, autoRender, view.edges, view.grid, varsOpen, varsWidth, aiConfigChoice, sidebarWidth, favorites, recent, cameras])
 
@@ -431,7 +431,7 @@ export default function App() {
     viewportRuntime().catch(() => {})
     if (!bridge.send({ type: 'render', id, purpose: 'preview', quality, ...job })) {
       setPending(null)
-      setError({ message: 'Could not reach the plugin. Reopen the OrcaCAD tab and try again.', fields: {} })
+      setError({ message: 'Could not reach the plugin. Reopen the Mintplate tab and try again.', fields: {} })
     } else {
       previewCode.current = codeMode ? { id, tabId: activeTab.id, code } : null
     }
@@ -472,7 +472,7 @@ export default function App() {
     if (Object.values(opsRef.current).some((op) => op.purpose === purpose)) return
     const job = source()
     if (!bridge.available || !job) {
-      notify('error', 'Open this page from the OrcaCAD tab in OrcaSlicer to export models.')
+      notify('error', 'Open this page from the Mintplate tab in OrcaSlicer to export models.')
       return
     }
     const id = nextId.current++
@@ -481,7 +481,7 @@ export default function App() {
     if (!bridge.send({ type: 'render', id, purpose, quality, format, ...job })) {
       delete opsRef.current[id]
       setOps({ ...opsRef.current })
-      notify('error', 'Open this page from the OrcaCAD tab in OrcaSlicer to export models.')
+      notify('error', 'Open this page from the Mintplate tab in OrcaSlicer to export models.')
     }
   }
 
@@ -538,7 +538,7 @@ export default function App() {
   const addTab = (tab = {}) => {
     const next = openTab(tabs, tab)
     if (!next) {
-      notify('error', `Close a tab first: OrcaCAD keeps at most ${MAX_TABS} open.`)
+      notify('error', `Close a tab first: Mintplate keeps at most ${MAX_TABS} open.`)
       return false
     }
     setError(null)
@@ -635,7 +635,7 @@ export default function App() {
     if (!bridge.send({ type: 'save_png', id, name, data })) {
       delete opsRef.current[id]
       setOps({ ...opsRef.current })
-      notify('error', 'Open this page from the OrcaCAD tab in OrcaSlicer to save a snapshot.')
+      notify('error', 'Open this page from the Mintplate tab in OrcaSlicer to save a snapshot.')
     }
   }
   const copyPath = async (file) => {
@@ -646,13 +646,13 @@ export default function App() {
     if (!params) return
     const copied = await copyText(encodeConfig(objectKey, params))
     notify(copied ? 'success' : 'error', copied
-      ? 'Configuration copied. Paste it into OrcaCAD to load these settings.'
+      ? 'Configuration copied. Paste it into Mintplate to load these settings.'
       : 'Could not access the clipboard.')
   }
   const loadConfig = () => {
     const config = decodeConfig(shareText)
     if (!config || !objectMeta(config.object)) {
-      setShareError('That is not a configuration for a model in this version of OrcaCAD.')
+      setShareError('That is not a configuration for a model in this version of Mintplate.')
       return
     }
     const key = config.object
@@ -686,7 +686,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <h1 className="sr-only">OrcaCAD</h1>
+      <h1 className="sr-only">Mintplate</h1>
       <a className="skip-link" href="#stage">Skip to preview</a>
       {mode !== 'code' && mode !== 'ai' && <a className="skip-link" href="#params-title">Skip to parameters</a>}
       {mode === 'ai' && <a className="skip-link" href="#ai-prompt-input">Skip to AI prompt</a>}
@@ -694,7 +694,7 @@ export default function App() {
       <header className="topbar">
         <div className="brand">
           <Logo />
-          <div className="brand-text"><strong>OrcaCAD</strong><span>Parametric CAD</span></div>
+          <div className="brand-text"><strong>Mintplate</strong><span>Parametric CAD</span></div>
         </div>
         <div className="segmented mode-switch" aria-label="Workspace">
           {[['library', 'Library', 'library'], ['configure', 'Configure', 'settings'], ['code', 'Code', 'code'], ['ai', 'AI', 'sparkles']].map(([key, label, icon]) => (
@@ -1060,7 +1060,7 @@ export default function App() {
                 {bridge.available ? <p>Adjust a parameter or press Render to build a model.</p> : (
                   <>
                     <h3>Not connected to OrcaSlicer</h3>
-                    <p>Open the <b>OrcaCAD</b> tab inside OrcaSlicer to render and export models.</p>
+                    <p>Open the <b>Mintplate</b> tab inside OrcaSlicer to render and export models.</p>
                   </>
                 )}
               </div>

@@ -1,16 +1,16 @@
-# orcad AI assistant protocol
+# Mintplate AI assistant protocol
 
 The optional assistant reuses any system Pi version, or provisions the latest
 Pi with pinned Node.js LTS 24.21.0. All
 messages travel over the existing `Session.handle()` / `post()` channel. Runtime,
-workspace and the orcad-managed agent directory are below `<cache>/orcad/ai`.
+workspace and the Mintplate-managed agent directory are below `<cache>/orcad/ai`.
 
 ## Provider authentication implementation
 
 Pi's RPC extension-UI subprotocol supports extension `ctx.ui` calls, but it does
 not make the built-in `/login` or `/logout` TUI commands available through RPC.
 In Pi 0.87.1, `get_commands` did not list `login`, and sending `/login` through
-the RPC `prompt` command was accepted as an ordinary model prompt. orcad
+the RPC `prompt` command was accepted as an ordinary model prompt. Mintplate
 therefore uses Pi's public SDK `ModelRuntime.login()` / `logout()` API from the
 small bundled `ai/pi_auth_helper.mjs` process. The helper passes Pi's
 `AuthInteraction.prompt()` and `notify()` callbacks through the UI protocol;
@@ -21,7 +21,7 @@ helper and is never added to the chat transcript, status, logs or stored page
 settings. Only the requested sign-in URL/device code and generic progress are
 shown transiently so the user can complete the flow. The final stored
 credentials are never sent back to the page. In `Use my pi setup` mode the helper
-uses `~/.pi/agent`; in `orcad-managed` mode it uses `<cache>/orcad/ai/private-agent`.
+uses `~/.pi/agent`; in `Mintplate-managed` mode it uses `<cache>/orcad/ai/private-agent`.
 The active agent directory is passed to the helper through `ORCAD_PI_AGENT_DIR`,
 while its action request file lives beside the copied helper under
 `<cache>/orcad/ai` (inside OrcaSlicer's pre-approved data folder). Sign-out calls
@@ -38,7 +38,7 @@ a harmless `orcad-local` placeholder for keyless/local-compatible servers.
 |---|---|
 | `{type:"ai_status"}` | Request status. |
 | `{type:"ai_setup"}` | Provision pinned Node + latest Pi; progress arrives in `ai_status`. |
-| `{type:"ai_config", source:"pi"|"managed", provider?, model?, thinking?}` | Select the user's existing Pi setup or the isolated orcad-managed agent and active model. `busy` remains true while settings apply. |
+| `{type:"ai_config", source:"pi"|"managed", provider?, model?, thinking?}` | Select the user's existing Pi setup or the isolated Mintplate-managed agent and active model. `busy` remains true while settings apply. |
 | `{type:"ai_auth", action:"login"|"logout", provider, auth_type?}` | Start a Pi SDK OAuth/API-key sign-in or sign out a provider in the managed agent. `auth_type` is `oauth` or `api_key`. |
 | `{type:"ai_auth_response", id, value? , cancelled?}` | Answer the current transient Pi auth prompt; select values must match a Pi-provided option. |
 | `{type:"ai_auth_cancel"}` | Cancel an auth flow that is waiting on a provider/device poll. |

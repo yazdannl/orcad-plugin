@@ -1,4 +1,4 @@
-"""OpenSCAD backend for the orcad OrcaSlicer plugin (standard library only)."""
+"""OpenSCAD backend for the Mintplate OrcaSlicer plugin (standard library only)."""
 # The release this backend belongs to. orcad.py compares it with its own version
 # before using a backend folder that lies beside it: a page from one release and
 # a backend from another cannot import against each other.

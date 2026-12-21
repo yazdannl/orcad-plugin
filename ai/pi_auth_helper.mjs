@@ -4,9 +4,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createInterface } from "node:readline";
 
 const packageRoot = resolve(process.argv[2]);
-// ORCAD_PI_AGENT_DIR selects system (~/.pi/agent) or orcad-managed storage
+// ORCAD_PI_AGENT_DIR selects system (~/.pi/agent) or Mintplate-managed storage
 // without changing the command line; the request file lives beside this script
-// inside orcad's data root, where OrcaSlicer's plugin audit allows writes.
+// inside Mintplate's data root, where OrcaSlicer's plugin audit allows writes.
 const agentDir = resolve(process.env.ORCAD_PI_AGENT_DIR || process.argv[3]);
 const requestPath = join(dirname(fileURLToPath(import.meta.url)), "auth-request.json");
 let request = {};

@@ -2,7 +2,7 @@
 
 openscad/mesh.py stays the reference implementation. These tests check that the
 C library (native/mesh.c, built by native/build.py) agrees with it byte for
-byte, that every platform OrcaCAD ships has a library, and that anything
+byte, that every platform Mintplate ships has a library, and that anything
 unexpected - a missing file, a damaged file, an older library without the
 symbols - falls back to Python instead of failing the render.
 """

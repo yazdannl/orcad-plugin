@@ -1,4 +1,4 @@
-/* orcad UI. Plain CSS on purpose: OrcaSlicer injects unlayered element
+/* Mintplate UI. Plain CSS on purpose: OrcaSlicer injects unlayered element
    defaults (button, input, body...) that would beat any @layer-ed framework
    styles, so every rule here is class-based or uses `html:root` specificity. */
 

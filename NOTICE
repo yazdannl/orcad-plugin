@@ -1,4 +1,4 @@
-orcad 0.9.18
+Mintplate 0.9.18
 
 Original project code
 --------------------
@@ -531,7 +531,7 @@ THIRD_PARTY_NOTICES for attribution pointers.
 
 Host attribution
 ----------------
-orcad targets the OrcaSlicer plugin API. OrcaSlicer is a separate host project
+Mintplate targets the OrcaSlicer plugin API. OrcaSlicer is a separate host project
 and is not relicensed or redistributed by this repository.
 
 Third-party frontend material
@@ -545,7 +545,7 @@ Optional SpaceMouse navigation
 ------------------------------
 SpaceMouse support uses the separately installed Python package hidapi
 (cython-hidapi), tested with version 0.15.0. No HID library or 3Dconnexion
-driver is vendored or embedded by OrcaCAD. See THIRD_PARTY_NOTICES.
+driver is vendored or embedded by Mintplate. See THIRD_PARTY_NOTICES.
 
 The camera-axis mapping was informed by OrcaSlicer's native 3D mouse
 navigation (Mouse3DController.cpp and Camera.cpp, OrcaSlicer 2.5.3).

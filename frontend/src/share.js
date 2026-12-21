@@ -1,4 +1,4 @@
-// Copy/paste a model and its parameter values between OrcaCAD sessions. The
+// Copy/paste a model and its parameter values between Mintplate sessions. The
 // payload is opaque base64url so it survives chat, email and clipboard handling;
 // it is never executed, and the catalog validates every value when loaded.
 

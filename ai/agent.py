@@ -1,4 +1,4 @@
-"""Pi RPC bridge for orcad's single-file OpenSCAD workspace."""
+"""Pi RPC bridge for Mintplate's single-file OpenSCAD workspace."""
 from __future__ import annotations
 
 import ipaddress
@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 from . import bootstrap, providers as custom_provider_config
 
-SYSTEM_PROMPT = """You are orcad's OpenSCAD and 3D-printing CAD assistant. Work only in model.scad in the current workspace. Read the existing model before changing it; preserve useful user work. Put editable parametric variables together at the top, use millimeters, and produce a clean, printable, manifold 3D solid with no self-intersections or non-manifold features. Prefer simple robust CSG. When useful for Gridfinity designs, use the bundled library with include <src/...>; do not invent library paths. After every edit, call render_openscad, inspect compiler errors and warnings and the returned bounding box, correct problems, and render again until successful. Do not claim success without a successful render. Do not use shell commands or access files outside this workspace. Keep the final answer concise."""
+SYSTEM_PROMPT = """You are Mintplate's OpenSCAD and 3D-printing CAD assistant. Work only in model.scad in the current workspace. Read the existing model before changing it; preserve useful user work. Put editable parametric variables together at the top, use millimeters, and produce a clean, printable, manifold 3D solid with no self-intersections or non-manifold features. Prefer simple robust CSG. When useful for Gridfinity designs, use the bundled library with include <src/...>; do not invent library paths. After every edit, call render_openscad, inspect compiler errors and warnings and the returned bounding box, correct problems, and render again until successful. Do not claim success without a successful render. Do not use shell commands or access files outside this workspace. Keep the final answer concise."""
 
 PROVIDER_KEY_ENV = {
     "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "azure-openai": "AZURE_OPENAI_API_KEY",
@@ -641,7 +641,7 @@ class PiAgent:
             with self._configure_lock:
                 self._load_config()
                 if self._config.get("source") == "pi":
-                    raise ValueError("Choose orcad-managed mode first")
+                    raise ValueError("Choose Mintplate-managed mode first")
                 directory = self.root / "private-agent"
                 directory.mkdir(parents=True, exist_ok=True, mode=0o700)
                 os.chmod(directory, 0o700)

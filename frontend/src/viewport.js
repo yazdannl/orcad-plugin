@@ -40,7 +40,7 @@ export function viewportRuntime() {
   if (ready) return Promise.resolve(ready)
   if (loading) return loading
   if (!bridge.available) {
-    return Promise.reject(new Error('The 3D preview needs the OrcaCAD plugin. Reopen the tab in OrcaSlicer.'))
+    return Promise.reject(new Error('The 3D preview needs the Mintplate plugin. Reopen the tab in OrcaSlicer.'))
   }
   loading = new Promise((resolve, reject) => {
     const id = nextId++

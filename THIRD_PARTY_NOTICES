@@ -1125,7 +1125,7 @@ The package is installed separately by users who enable SpaceMouse support;
 it is not a mandatory dependency and no HID binary is distributed by this
 repository. The package and its underlying HIDAPI library retain their
 upstream licenses. The 3Dconnexion driver, if installed, is external to
-OrcaCAD and is not distributed by this repository.
+Mintplate and is not distributed by this repository.
 
 Host navigation reference
 -------------------------

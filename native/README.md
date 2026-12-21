@@ -1,6 +1,6 @@
 # native/: the mesh fast path
 
-`mesh.c` is the only native code OrcaCAD ships. It deduplicates the vertices of
+`mesh.c` is the only native code Mintplate ships. It deduplicates the vertices of
 a binary STL, which is what `openscad/mesh.py` does in Python and what a large
 model makes visible: about 1 ms per 1000 triangles there, so a 500k-triangle
 render spends a second in that loop on a slow machine.

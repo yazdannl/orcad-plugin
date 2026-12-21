@@ -1,4 +1,4 @@
-# Releasing OrcaCAD
+# Releasing Mintplate
 
 A release is one commit on `main` that passes every check, plus a `v*` tag.
 Pushing the tag makes GitHub Actions verify the tag on Linux, Windows and
@@ -75,7 +75,7 @@ release with your own credentials (the `gh` CLI is signed in as you):
 ```sh
 python3 packaging/release_notes.py v0.9.4 > notes.md
 cp orcad.py orcad_any.py
-gh release create v0.9.4 --title "orcad v0.9.4" --notes-file notes.md orcad.py orcad_any.py
+gh release create v0.9.4 --title "Mintplate v0.9.4" --notes-file notes.md orcad.py orcad_any.py
 ```
 
 Creating the release triggers `publish-orcacloud.yml` on the `release` event,

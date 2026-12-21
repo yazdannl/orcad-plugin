@@ -115,7 +115,7 @@ def test_credit_for_points_at_the_vendored_library():
     assert credit_id in LIBRARIES
     assert credit == {field: LIBRARIES[credit_id].get(field, "")
                       for field in ("label", "license", "author", "repository")}
-    assert credit_for("box") is None, "a model written for OrcaCAD needs no credit"
+    assert credit_for("box") is None, "a model written for Mintplate needs no credit"
 
 
 def test_spec_payload_carries_one_objects_parameters():
@@ -259,7 +259,7 @@ def test_defines_are_separate_safe_arguments():
     assert encode_define("scoop", 0.5) == "scoop=0.5"
     assert encode_define("include_lip", False) == "include_lip=false"
     assert encode_define("$fa", 6.0) == "$fa=6"
-    assert encode_define("text", "OrcaCAD") == 'text="OrcaCAD"'
+    assert encode_define("text", "Mintplate") == 'text="Mintplate"'
     assert encode_define("text", 'He said "hi"') == 'text="He said \\"hi\\""'
     assert encode_define("text", "first\nsecond") == 'text="first\\nsecond"'
     assert encode_define("text", "back\\slash") == 'text="back\\\\slash"'

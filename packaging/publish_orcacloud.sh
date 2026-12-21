@@ -154,4 +154,4 @@ fi
 # Success: print only the outcome. The full response holds check results meant
 # only for the plugin owner (and this repository's logs are public).
 printf '%s' "$body" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("published:", json.dumps({"status": 201, "version": d.get("version"), "level": (d.get("security") or {}).get("level")}))'
-echo "::notice title=Orca Cloud::published orcad $version"
+echo "::notice title=Orca Cloud::published Mintplate $version"

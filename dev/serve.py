@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the orcad page in a normal browser against the real plugin backend.
+"""Run the Mintplate page in a normal browser against the real plugin backend.
 
 Simulates what OrcaSlicer provides: the window.orca bridge, the host theme
 variables and the host's element-default stylesheet. Renders use the real
@@ -200,7 +200,7 @@ def handle_ai(message):
             return
         with ai_lock:
             if ai_config.get("source") != "managed" or ai_auth_busy:
-                post({"type": "ai_auth_done", "ok": False, "message": "Use orcad-managed mode first."})
+                post({"type": "ai_auth_done", "ok": False, "message": "Use Mintplate-managed mode first."})
                 return
             ai_auth_busy = True
             ai_auth_request_id = f"mock-auth-{time.monotonic_ns()}"
@@ -332,7 +332,7 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     orcad.scad.start_openscad_bootstrap()
-    print(f"orcad dev server on http://127.0.0.1:{args.port}/  (?theme=light for the light theme)")
+    print(f"Mintplate dev server on http://127.0.0.1:{args.port}/  (?theme=light for the light theme)")
     ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
 
 

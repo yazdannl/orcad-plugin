@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — Renamed to Mintplate
+
+- The plugin is now **Mintplate**. The tab, the plugin name in the Plugins dialog,
+  the page header and window title, the AI panel labels, every message the
+  plugin shows, the default nameplate text, the README and the release guide use
+  the new name.
+- Installs keep updating in place. The plugin key is OrcaSlicer's, derived from
+  the file stem for a local install and from the cloud UUID for a cloud
+  install, so the file names (`orcad.py`, `orcad_any.py`) and the repository
+  name are unchanged.
+- The on-disk locations also keep their names on purpose: `%LOCALAPPDATA%\orcad`
+  and its siblings hold the downloaded OpenSCAD build, the private Pi agent
+  credentials and the render cache, and the `orcad.settings` localStorage key
+  holds the UI settings. Renaming any of them would make every existing install
+  start over.
+
 ## 0.11.0 — Dedicated AI workspace and UI redesign (2026-12-20)
 
 - **Fixed AI setup and rendering under OrcaSlicer's plugin audit (Windows and Linux).** Process grants are now declared in the exact form CPython reports for `subprocess.Popen` (the quoted Windows command line, or the argv repr on POSIX), instead of a repr that never matched on Windows. Pipe-backed Pi RPC, auth-helper and OpenSCAD probe processes use raw OS descriptors rather than `subprocess.PIPE`, avoiding undeclarable targetless `open` audit events that background workers are denied. The auth helper's request file and writes stay under OrcaSlicer's data folder rather than `~/.pi/agent`, so prompts, model/provider loading and auth-helper catalog calls no longer fail with "AI setup or RPC failed".

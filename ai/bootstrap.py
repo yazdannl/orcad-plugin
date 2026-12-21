@@ -1,4 +1,4 @@
-"""Reuse a system Pi installation or provision the pinned runtime under the orcad AI cache."""
+"""Reuse a system Pi installation or provision the pinned runtime under the Mintplate AI cache."""
 from __future__ import annotations
 
 import hashlib

@@ -5,7 +5,7 @@
 // enabled (or unavailable) the layout falls back to rough advances.
 
 /* [Text] */
-text = "OrcaCAD";
+text = "Mintplate";
 font_style = 2;           // [0:Default, 1:Sans, 2:Sans bold, 3:Sans italic, 4:Serif, 5:Serif bold, 6:Mono, 7:Mono bold]
 text_size = 12;
 letter_spacing = 1;

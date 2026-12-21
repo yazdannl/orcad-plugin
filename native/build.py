@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the mesh fast path (openscad/native/mesh.c) for every platform OrcaCAD ships to.
+"""Build the mesh fast path (openscad/native/mesh.c) for every platform Mintplate ships to.
 
 The binaries are committed under openscad/native/dist/ and ride along in the
 backend archive, so a release needs no compiler on the machine that installs it.

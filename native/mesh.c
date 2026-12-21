@@ -1,4 +1,4 @@
-/* OrcaCAD's mesh fast path: deduplicate the vertices of a binary STL.
+/* Mintplate's mesh fast path: deduplicate the vertices of a binary STL.
  *
  * The Python implementation in openscad/mesh.py stays the reference - it is what
  * the tests compare against and what runs when this library cannot be loaded.

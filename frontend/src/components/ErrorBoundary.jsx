@@ -13,14 +13,14 @@ export class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
-    console.error('OrcaCAD failed to render:', error, info?.componentStack)
+    console.error('Mintplate failed to render:', error, info?.componentStack)
   }
 
   render() {
     if (!this.state.error) return this.props.children
     return (
       <div className="boot-failure" role="alert">
-        <h2>OrcaCAD could not start</h2>
+        <h2>Mintplate could not start</h2>
         <p>{String(this.state.error?.message || this.state.error)}</p>
         <p className="muted">Please report this together with the console output, then reopen the tab.</p>
         <button type="button" className="btn btn-primary" onClick={() => globalThis.location?.reload?.()}>Reload</button>

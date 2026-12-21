@@ -1,14 +1,14 @@
-<img src="assets/orcad-logo.png" width="96" align="right" alt="OrcaCAD logo">
+<img src="assets/orcad-logo.png" width="96" align="right" alt="Mintplate logo">
 
-# OrcaCAD: parametric CAD tab for OrcaSlicer (v0.11.0)
+# Mintplate: parametric CAD tab for OrcaSlicer (v0.11.0)
 
-OrcaCAD adds an **OrcaCAD** tab next to Prepare / Preview / Device in OrcaSlicer. It
+Mintplate adds a **Mintplate** tab next to Prepare / Preview / Device in OrcaSlicer. It
 lets you pick a parametric model, tune it with live 3D preview, and put it on
 the build plate with one click.
 
 ### Screenshots
 
-![OrcaCAD model library with category chips and preview cards next to a live 3D preview](assets/library-picker.png)
+![Mintplate model library with category chips and preview cards next to a live 3D preview](assets/library-picker.png)
 The library picker shows searchable model cards with rendered previews, category chips and the live 3D preview.
 
 ![A selected Gridfinity Bin with parameter sliders and toggles beside the 3D viewport](assets/model-parameters.png)
@@ -128,11 +128,11 @@ The one hot loop - deduplicating a rendered model's vertices into a compact
 indexed mesh - also has a small C implementation that ships with the plugin
 (`native/`, 3-50 KB per platform, no dependencies). It turns a 500k-triangle
 model from about a second into 84 ms; if it cannot be loaded for any reason,
-OrcaCAD runs the Python implementation instead, with identical output.
+Mintplate runs the Python implementation instead, with identical output.
 
 On first start the plugin looks for OpenSCAD 2023 or newer on `PATH`. If it
 finds none, it downloads an official OpenSCAD development snapshot (about 80 MB)
-into OrcaCAD's cache folder, verifies it against a pinned SHA-256 digest, and
+into Mintplate's cache folder, verifies it against a pinned SHA-256 digest, and
 never asks for admin rights:
 
 | Platform | Artifact |
@@ -141,7 +141,7 @@ never asks for admin rights:
 | macOS (Intel + Apple Silicon) | universal `.dmg` |
 | Windows x86_64 | portable `.zip` |
 
-That cache folder and the rest of OrcaCAD's runtime data live in
+That cache folder and the rest of Mintplate's runtime data live in
 `<Orca data dir>/orcad`, which OrcaSlicer's plugin sandbox pre-approves, so it
 never asks you for filesystem permission. Loaded outside OrcaSlicer (development,
 `dev/serve.py`) the per-user cache is used instead: `%LOCALAPPDATA%\orcad`,
@@ -176,29 +176,29 @@ them. `packaging/bundle.py --check` fails if the built page grows past 1 MB.
 
 ### AI assistant: setup, authentication, and privacy
 
-On request, OrcaCAD first looks for a system-installed
+On request, Mintplate first looks for a system-installed
 `@earendil-works/pi-coding-agent` and Node.js. It checks `PATH` and, on
 Windows, npm's standard per-user global package directory even when the GUI
 was launched without that directory on `PATH`. Found installations are reused;
-otherwise OrcaCAD provisions official Node.js **24.21.0** (SHA-256 pinned per
+otherwise Mintplate provisions official Node.js **24.21.0** (SHA-256 pinned per
 supported platform) and installs the latest Pi from npm with that runtime's
 npm. Any system-installed Pi version is reused. The
 Node archive is about **27–38 MB** compressed depending on platform; the Pi
 package tarball is about **7.3 MB** (23 MB unpacked), plus its npm dependencies.
 No admin rights are required.
 
-The managed runtime (when needed), `model.scad` workspace, OrcaCAD-managed Pi
+The managed runtime (when needed), `model.scad` workspace, Mintplate-managed Pi
 agent directory, and custom endpoint key files live under
 `<Orca data dir>/orcad/ai` (or
 `%LOCALAPPDATA%\orcad/ai`, `~/Library/Caches/orcad/ai` or
 `$XDG_CACHE_HOME/orcad/ai` outside OrcaSlicer).
 
 In AI → Settings, choose **Use my pi setup** to reuse `~/.pi/agent`, or
-**OrcaCAD-managed** for a separate account/configuration under the cache above.
+**Mintplate-managed** for a separate account/configuration under the cache above.
 Managed setup supports Pi's built-in browser/device sign-in and API-key login
 (e.g. GitHub Copilot, Anthropic Claude Pro/Max, and OpenAI ChatGPT), plus Sign
 out. Pi itself stores those credentials in
-`<Orca data dir>/orcad/ai/private-agent/auth.json`; OrcaCAD never returns the saved values to the
+`<Orca data dir>/orcad/ai/private-agent/auth.json`; Mintplate never returns the saved values to the
 page or writes them to chat/history. One-time authorization links/device codes
 and the prompts needed to complete sign-in appear only in a transient dialog.
 
@@ -211,14 +211,14 @@ stored separately in a mode-`0600` file beneath the private agent directory.
 Keyless/local endpoints use a placeholder key when required by Pi.
 
 The AI subprocess is restricted to `read`, `edit`, and `write` for `model.scad`,
-plus OrcaCAD's local OpenSCAD render tool; it has no shell tool. **Privacy:**
+plus Mintplate's local OpenSCAD render tool; it has no shell tool. **Privacy:**
 prompts and the current OpenSCAD source are sent to the selected model provider
 for inference. OpenSCAD rendering itself runs locally. Do not send designs you
 are not comfortable sharing with that provider. AI-generated code can be unsafe;
 inspect it before using or printing it.
 
 **Send to plate** writes an STL to `exports/` beside the plugin. On Windows,
-OrcaCAD's render worker finds the current-process `wxWindowNR` main frame carrying
+Mintplate's render worker finds the current-process `wxWindowNR` main frame carrying
 Orca's `Instance_Hash_Minor` and `Instance_Hash_Major` properties, then sends
 `WM_COPYDATA` (`dwData=1`) with Orca's semicolon-separated, C-style escaped
 argv encoded as a NUL-terminated UTF-16 string. The receiver narrows it to
@@ -245,7 +245,7 @@ and [plate event handler](https://github.com/OrcaSlicer/OrcaSlicer/blob/46fb5126
 ## Install
 
 Requires an OrcaSlicer build with plugin pages (`orca.pages`, the current
-Nightly). Builds without it get an "OrcaCAD (needs a newer OrcaSlicer)" entry
+Nightly). Builds without it get an "Mintplate (needs a newer OrcaSlicer)" entry
 instead of a tab.
 
 - **Release download (recommended):** download `orcad.py` from the
@@ -295,10 +295,10 @@ separate Python or pip installation and no administrator privileges for the
 standard per-user data directory. The path assumes the default Windows data
 directory and Python 3.12; it is not intended for other Python versions or
 custom data directories without adaptation. Do not copy native modules from
-other plugins or modify the embedded Python installation. OrcaCAD does not
+other plugins or modify the embedded Python installation. Mintplate does not
 bundle a HID binary or install the package automatically.
 
-Restart OrcaSlicer, open OrcaCAD, click **SpaceMouse: OFF** to enable navigation,
+Restart OrcaSlicer, open Mintplate, click **SpaceMouse: OFF** to enable navigation,
 and keep the pointer inside the viewport. The gear button opens the sensitivity
 and per-axis inversion settings. All six axes can be used simultaneously; no
 dominant-axis filtering is applied. Click the SpaceMouse button again to disable
@@ -320,7 +320,7 @@ Operation without the official 3Dconnexion driver has not been tested.
 
 ### Permissions
 
-OrcaCAD declares what it needs from OrcaSlicer while it loads (creating a
+Mintplate declares what it needs from OrcaSlicer while it loads (creating a
 thread, and either the OpenSCAD download host or the exact render command), so
 OrcaSlicer shows one combined prompt and stores the answer. It starts one fixed
 OpenSCAD command for every render and one fixed command for its optional AI
@@ -331,7 +331,7 @@ such as `xdg-open` additionally receive an allowlist of graphical session
 variables (display, Wayland, D-Bus, XDG runtime) and never inherit secrets or
 loader variables.
 
-Restart OrcaSlicer and enable **OrcaCAD** in the Plugins dialog. Runtime data
+Restart OrcaSlicer and enable **Mintplate** in the Plugins dialog. Runtime data
 lives next to the plugin: `exports/` (your files) and `.cache/` (rendered STL
 cache, capped at 512 MB). For a single-file install the OpenSCAD backend is
 unpacked into the cache folder below `orcad.py` instead of beside it
@@ -340,7 +340,7 @@ Orca Cloud is already a long path. The AI cache location is listed above.
 
 ## Troubleshooting
 
-- **OrcaSlicer asks OrcaCAD to create files** (the dialog reads *Plugin "OrcaCAD"
+- **OrcaSlicer asks Mintplate to create files** (the dialog reads *Plugin "Mintplate"
   is requesting to create the following file(s)*): 0.9.11 and older kept their
   cache outside OrcaSlicer's own data directory (`%LOCALAPPDATA%\orcad` and
   siblings), so the plugin sandbox asked for permission - again on every start,
@@ -349,7 +349,7 @@ Orca Cloud is already a long path. The AI cache location is listed above.
   which answer you picked. 0.9.12 moves the cache to `<Orca data dir>/orcad` and
   the question is gone. Update the plugin (or install the current `orcad.py` from
   the release page); no cleanup of the old folder is needed.
-- **OrcaSlicer asks once whether OrcaCAD may run OpenSCAD:** answer **Yes**.
+- **OrcaSlicer asks once whether Mintplate may run OpenSCAD:** answer **Yes**.
   Every render then uses that same command line, so the dialog does not return.
 - **"Setting up OpenSCAD" never finishes or fails:** the first run needs
   network access to `files.openscad.org`. The red pill now leads with the exact

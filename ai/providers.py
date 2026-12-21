@@ -1,4 +1,4 @@
-"""Validation and model discovery for orcad-managed compatible endpoints."""
+"""Validation and model discovery for Mintplate-managed compatible endpoints."""
 from __future__ import annotations
 
 import ipaddress

@@ -120,8 +120,8 @@ test('saved parameters are restored only when still valid', () => {
 test('text parameters mirror the backend length, line and control rules', () => {
   const text = objectMeta('nameplate').parameters.find((p) => p.variable === 'text')
   assert.equal(text.type, 'text')
-  assert.equal(text.default, 'OrcaCAD')
-  assert.equal(checkValue(text, 'OrcaCAD'), null)
+  assert.equal(text.default, 'Mintplate')
+  assert.equal(checkValue(text, 'Mintplate'), null)
   assert.equal(checkValue(text, 'Two\nLines'), null)
   assert.match(checkValue(text, ''), /Enter text/)
   assert.match(checkValue(text, '   '), /Enter text/)
