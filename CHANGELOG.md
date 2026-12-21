@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Dedicated AI workspace
+## 0.11.0 — Dedicated AI workspace and UI redesign (2026-12-20)
 
 - **Fixed AI setup and rendering under OrcaSlicer's plugin audit (Windows and Linux).** Process grants are now declared in the exact form CPython reports for `subprocess.Popen` (the quoted Windows command line, or the argv repr on POSIX), instead of a repr that never matched on Windows. Pipe-backed Pi RPC, auth-helper and OpenSCAD probe processes use raw OS descriptors rather than `subprocess.PIPE`, avoiding undeclarable targetless `open` audit events that background workers are denied. The auth helper's request file and writes stay under OrcaSlicer's data folder rather than `~/.pi/agent`, so prompts, model/provider loading and auth-helper catalog calls no longer fail with "AI setup or RPC failed".
 - **Whole-app UI redesign.** Replaced the neon gradient/glow styling with a flat graphite-and-mint precision-workshop system across Library, Configure, Code and AI. The topbar is compact and single-row on laptops, the library uses dense row cards with neutral preview tiles instead of oversized square cards, the output panel reads like a spec sheet, sliders/inputs/editor/stage/console/dialogs are calmer and higher-contrast, and the light theme matches. Updated the in-app logo, README logo/mark and the OrcaSlicer tab icon to a flat mark.
