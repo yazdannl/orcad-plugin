@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — Renamed to Mintplate
+## 0.12.0 — Renamed to Mintplate (2026-12-21)
 
 - The plugin is now **Mintplate**. The tab, the plugin name in the Plugins dialog,
   the page header and window title, the AI panel labels, every message the

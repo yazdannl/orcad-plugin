@@ -1,6 +1,6 @@
 <img src="assets/orcad-logo.png" width="96" align="right" alt="Mintplate logo">
 
-# Mintplate: parametric CAD tab for OrcaSlicer (v0.11.0)
+# Mintplate: parametric CAD tab for OrcaSlicer (v0.12.0)
 
 Mintplate adds a **Mintplate** tab next to Prepare / Preview / Device in OrcaSlicer. It
 lets you pick a parametric model, tune it with live 3D preview, and put it on
